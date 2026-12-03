@@ -524,7 +524,7 @@ public class PluginLoaderManager {
                     loader.loadClass(mainClass)
                             .asSubclass(Plugin.class);
 
-            if (DebugLogging.isBasicEnabled()) debugLogger.debug("Instancing main class for : {}", jar.getName());
+            if (DebugLogging.isBasicEnabled()) debugLogger.debug("Instancing main class for: {}", jar.getName());
             Plugin plugin = clazz.getDeclaredConstructor()
                     .newInstance();
 
