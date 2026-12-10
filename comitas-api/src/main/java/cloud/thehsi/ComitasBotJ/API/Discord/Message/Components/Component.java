@@ -20,6 +20,10 @@ public class Component {
     final List<Component> children = new ArrayList<>();
     private @NotNull Style style = Style.RESET;
     private @NotNull String content = "";
+    /**
+     * Is {@link #content} text, which is escaped when read (unless it's code), or raw markdown
+     */
+    private boolean escaped = false;
 
     /**
      * Copy a component.
@@ -30,6 +34,7 @@ public class Component {
         for (Component child : component.children)
             children.add(new Component(child));
         content = component.content;
+        escaped = component.escaped;
         style = component.style;
     }
 
@@ -195,19 +200,34 @@ public class Component {
         return style;
     }
 
+    @NotNull
+    private static String escape(@NotNull String content) {
+        StringBuilder escaped = new StringBuilder(content.length() + 16);
+        for (char c : content.toCharArray()) {
+            if ("\\*_#-~|`<>@[]()".indexOf(c) >= 0) escaped.append('\\');
+            escaped.append(c);
+        }
+        return escaped.toString();
+    }
+
     /**
-     * Returns the components content.
+     * Returns the components content, as it is sent to Discord.
+     * <p>
+     * Text (see {@link #content(String)}) is escaped, except in {@link Style#CODE} and {@link Style#CODE_BLOCK}:
+     * Discord shows code as it is, escape characters would show up there.
      *
      * @return The component content.
      */
     @NotNull
     public String content() {
-        return content;
+        if (!escaped || style.isCode() || style.isCodeBlock())
+            return content;
+        return escape(content);
     }
 
     /**
      * Sets the components content.
-     * Any content will be auto escaped
+     * Any content will be auto escaped, unless the component is code (the style may be set afterward)
      *
      * @param content The new content
      * @return The component.
@@ -215,21 +235,7 @@ public class Component {
     @NotNull
     public Component content(@Nullable String content) {
         this.content = content == null ? "null" : content;
-        this.content = this.content.replace("\\", "\\\\");
-        this.content = this.content.replace("*", "\\*");
-        this.content = this.content.replace("_", "\\_");
-        this.content = this.content.replace("#", "\\#");
-        this.content = this.content.replace("-", "\\-");
-        this.content = this.content.replace("~", "\\~");
-        this.content = this.content.replace("|", "\\|");
-        this.content = this.content.replace("`", "\\`");
-        this.content = this.content.replace("<", "\\<");
-        this.content = this.content.replace(">", "\\>");
-        this.content = this.content.replace("@", "\\@");
-        this.content = this.content.replace("[", "\\[");
-        this.content = this.content.replace("]", "\\]");
-        this.content = this.content.replace("(", "\\(");
-        this.content = this.content.replace(")", "\\)");
+        this.escaped = true;
         return this;
     }
 
@@ -242,6 +248,7 @@ public class Component {
     @NotNull
     public Component rawContent(@NotNull String content) {
         this.content = content;
+        this.escaped = false;
         return this;
     }
 
