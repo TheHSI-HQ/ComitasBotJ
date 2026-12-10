@@ -3,17 +3,9 @@ package cloud.thehsi.ComitasBotJ.Compatibility;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 /**
  * All published {@link ApiChangelog}s, ordered from oldest to newest.
@@ -65,10 +57,11 @@ public record ChangelogRepository(@NotNull List<ApiChangelog> changelogs) {
         List<ApiChangelog> changelogs = new ArrayList<>();
         for (String file : readIndex(loader)) {
             String path = DIRECTORY + file;
-            try (InputStream in = loader.getResourceAsStream(path)) {
-                if (in == null)
-                    throw new IllegalStateException("Changelog " + path + " is listed in the index, but missing");
-                changelogs.add(ApiChangelog.parse(new InputStreamReader(in, StandardCharsets.UTF_8), path));
+            InputStream in = loader.getResourceAsStream(path);
+            if (in == null)
+                throw new IllegalStateException("Changelog " + path + " is listed in the index, but missing");
+            try (InputStreamReader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+                changelogs.add(ApiChangelog.parse(reader, path));
             } catch (IOException e) {
                 throw new UncheckedIOException("Couldn't read " + path, e);
             }

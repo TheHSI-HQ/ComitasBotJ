@@ -8,11 +8,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.Type;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 
 /**
  * Generates OpenRewrite recipes, which upgrade plugin source code, from the changelogs.
@@ -165,6 +161,8 @@ public final class RewriteRecipeGenerator {
 
     @NotNull
     private static Map<String, Object> ordered(Object... keysAndValues) {
+        if (keysAndValues.length % 2 != 0)
+            throw new IllegalArgumentException("Expected key value pairs, got " + keysAndValues.length + " elements");
         Map<String, Object> map = new LinkedHashMap<>();
         for (int i = 0; i < keysAndValues.length; i += 2)
             map.put((String) keysAndValues[i], keysAndValues[i + 1]);

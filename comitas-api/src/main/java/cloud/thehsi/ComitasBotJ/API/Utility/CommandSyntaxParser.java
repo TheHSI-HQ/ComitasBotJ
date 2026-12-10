@@ -59,16 +59,16 @@ public class CommandSyntaxParser {
                     case "false", "no" -> false;
                     default -> throw new CommandArgumentException("\"" + arg + "\" is not a valid boolean", index);
                 };
-                case USER -> parseMention(arg, index, "<@!", "<@");
-                case CHANNEL -> parseMention(arg, index, "<#");
-                case ROLE -> parseMention(arg, index, "<@&");
+                case USER -> parseMention(arg, "<@!", "<@");
+                case CHANNEL -> parseMention(arg, "<#");
+                case ROLE -> parseMention(arg, "<@&");
             };
         } catch (NumberFormatException e) {
             throw new CommandArgumentException("\"" + arg + "\" is not a valid " + type.name().toLowerCase(Locale.ROOT), index);
         }
     }
 
-    private static long parseMention(@NotNull String arg, int index, @NotNull String... openings) {
+    private static long parseMention(@NotNull String arg, @NotNull String... openings) {
         String id = arg;
         for (String opening : openings) {
             if (arg.startsWith(opening) && arg.endsWith(">")) {
