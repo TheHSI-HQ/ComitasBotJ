@@ -1,7 +1,7 @@
 package cloud.thehsi.ComitasBotJ.API.Discord.Commands;
 
 import cloud.thehsi.ComitasBotJ.API.Discord.Channel.MessageChannel;
-import cloud.thehsi.ComitasBotJ.API.Discord.Interaction.RepliableInteraction;
+import cloud.thehsi.ComitasBotJ.API.Discord.Modal.ModalCapableInteraction;
 import cloud.thehsi.ComitasBotJ.API.Discord.User.Member;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
  * Context for when a command is run
  */
 @SuppressWarnings("unused")
-public interface CommandRanContext extends RepliableInteraction {
+public interface CommandRanContext extends ModalCapableInteraction {
     /**
      * The sender of the command
      *

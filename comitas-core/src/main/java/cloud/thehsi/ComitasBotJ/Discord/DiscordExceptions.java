@@ -1,10 +1,12 @@
 package cloud.thehsi.ComitasBotJ.Discord;
 
 import cloud.thehsi.ComitasBotJ.API.Discord.Exceptions.MissingBotPermissionException;
+import cloud.thehsi.ComitasBotJ.API.Discord.Exceptions.RoleHierarchyException;
 import cloud.thehsi.ComitasBotJ.API.Discord.Permission;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
+import net.dv8tion.jda.api.exceptions.HierarchyException;
 import net.dv8tion.jda.api.exceptions.InsufficientPermissionException;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -22,6 +24,8 @@ public final class DiscordExceptions {
      */
     @NotNull
     public static Throwable translate(@NotNull Throwable throwable) {
+        if (throwable instanceof HierarchyException e)
+            return new RoleHierarchyException(e.getMessage(), e);
         if (throwable instanceof InsufficientPermissionException e) {
             Permission permission = fromJda(e.getPermission());
             if (permission == null) return throwable;

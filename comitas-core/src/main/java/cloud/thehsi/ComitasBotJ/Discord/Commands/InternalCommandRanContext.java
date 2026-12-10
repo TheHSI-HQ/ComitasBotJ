@@ -7,6 +7,7 @@ import cloud.thehsi.ComitasBotJ.API.Discord.Interaction.InteractionAlreadyUsedEx
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.Components.Component;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.MessageData;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.MyMessage;
+import cloud.thehsi.ComitasBotJ.API.Discord.Modal.Modal;
 import cloud.thehsi.ComitasBotJ.API.Discord.User.Member;
 import cloud.thehsi.ComitasBotJ.App.DebugLogging;
 import cloud.thehsi.ComitasBotJ.Discord.Channel.InternalMessageChannel;
@@ -14,6 +15,7 @@ import cloud.thehsi.ComitasBotJ.Discord.Guild.InternalGuild;
 import cloud.thehsi.ComitasBotJ.Discord.InternalInteractionContext;
 import cloud.thehsi.ComitasBotJ.Discord.Message.InternalMyMessage;
 import cloud.thehsi.ComitasBotJ.Discord.Message.MessageDataParser;
+import cloud.thehsi.ComitasBotJ.Discord.Modal.ModalCallbackManager;
 import cloud.thehsi.ComitasBotJ.Discord.User.InternalMember;
 import cloud.thehsi.ComitasBotJ.Main;
 import net.dv8tion.jda.api.interactions.commands.SlashCommandInteraction;
@@ -64,6 +66,16 @@ public class InternalCommandRanContext extends InternalInteractionContext implem
             return;
         used = true;
         interaction.deferReply().complete();
+    }
+
+    @Override
+    public void replyModal(@NotNull Modal modal) throws InteractionAlreadyUsedException {
+        DebugLogging.action(modal);
+        if (used)
+            throw new InteractionAlreadyUsedException("A modal has to be the first reply to an interaction");
+        net.dv8tion.jda.api.modals.Modal jdaModal = ModalCallbackManager.register(modal);
+        used = true;
+        interaction.replyModal(jdaModal).complete();
     }
 
     @Override

@@ -24,6 +24,7 @@ import java.util.stream.Stream;
  * ├── .cache/                            Instance lock
  * │   └── libraries/&lt;sha256&gt;.jar        Libraries extracted from plugin jars
  * ├── persistent/&lt;uuid&gt;.dat             Persistent data storage of a plugin
+ * ├── messages.db                        The opt-in message cache (SQLite)
  * ├── security/&lt;uuid&gt;.security.properties Granted permissions &amp; mount points of a plugin
  * ├── volumes/&lt;uuid&gt;/                    Files of a plugin, its root directory
  * └── mapped/&lt;name&gt;/                     Shared directories, mounted by plugins as mapped mount points
@@ -44,6 +45,10 @@ public final class DataPaths {
     public static final @NotNull Path LIBRARIES = CACHE.resolve("libraries");
     public static final @NotNull Path PLUGIN_DATA = DATA.resolve("persistent");
     public static final @NotNull Path SECURITY = DATA.resolve("security");
+    /**
+     * The opt-in message cache, an SQLite database.
+     */
+    public static final @NotNull Path MESSAGE_CACHE = DATA.resolve("messages.db");
     public static final @NotNull Path VOLUMES = DATA.resolve("volumes");
     /**
      * Shared directories, which plugins mount as mapped mount points, see {@link #mapped(String)}.

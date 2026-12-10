@@ -12,6 +12,7 @@ import cloud.thehsi.ComitasBotJ.API.Discord.Message.Attachment.AttachmentUpload;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.Components.Component;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.Embeds.*;
 import cloud.thehsi.ComitasBotJ.API.Discord.User.User;
+import cloud.thehsi.ComitasBotJ.API.Discord.Voice.AudioSource;
 import cloud.thehsi.ComitasBotJ.App.DebugLogging;
 import cloud.thehsi.ComitasBotJ.Discord.Channel.Forum.InternalForumTag;
 import cloud.thehsi.ComitasBotJ.Discord.Channel.InternalChannel;
@@ -22,6 +23,7 @@ import cloud.thehsi.ComitasBotJ.Discord.Message.Attachment.InternalAttachmentUpl
 import cloud.thehsi.ComitasBotJ.Discord.Message.Attachment.OggOpusAnalyzer;
 import cloud.thehsi.ComitasBotJ.Discord.Message.Embeds.InternalEmbed;
 import cloud.thehsi.ComitasBotJ.Discord.User.InternalUser;
+import cloud.thehsi.ComitasBotJ.Discord.Voice.InternalAudioSource;
 import net.dv8tion.jda.api.entities.channel.attribute.IPostContainer;
 import net.dv8tion.jda.api.entities.channel.forums.ForumTagData;
 import net.dv8tion.jda.api.entities.emoji.RichCustomEmoji;
@@ -163,5 +165,18 @@ public class InternalUtilityBackend implements UtilityBackend {
     public @NotNull Button createActionButton(@NotNull String idOrUrl, @NotNull Emoji emoji, @NotNull ButtonStyle buttonStyle, @Nullable Consumer<ButtonPressedContext> callback) {
         DebugLogging.action(idOrUrl, emoji, buttonStyle, callback);
         return new InternalButton(idOrUrl, emoji, buttonStyle, callback);
+    }
+
+    @Override
+    public @NotNull AudioSource createAudioSource(@NotNull Path path) throws IOException {
+        DebugLogging.action(path);
+        Path fileName = path.getFileName();
+        return InternalAudioSource.decode(fileName == null ? path.toString() : fileName.toString(), Files.readAllBytes(path));
+    }
+
+    @Override
+    public @NotNull AudioSource createAudioSource(@NotNull String name, byte[] data) {
+        DebugLogging.action(name, data);
+        return InternalAudioSource.decode(name, data);
     }
 }

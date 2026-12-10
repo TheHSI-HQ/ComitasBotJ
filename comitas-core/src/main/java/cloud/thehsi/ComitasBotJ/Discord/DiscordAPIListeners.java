@@ -6,13 +6,18 @@ import cloud.thehsi.ComitasBotJ.API.Discord.User.User;
 import cloud.thehsi.ComitasBotJ.API.Event.EventOrigin;
 import cloud.thehsi.ComitasBotJ.API.Event.Events.*;
 import cloud.thehsi.ComitasBotJ.App.DebugLogging;
+import cloud.thehsi.ComitasBotJ.Bot.BotPresence;
 import cloud.thehsi.ComitasBotJ.Bot.InternalBot;
+import cloud.thehsi.ComitasBotJ.Discord.Channel.InternalStageChannel;
 import cloud.thehsi.ComitasBotJ.Discord.Commands.InternalCommandRegistry;
 import cloud.thehsi.ComitasBotJ.Discord.Guild.InternalGuild;
 import cloud.thehsi.ComitasBotJ.Discord.Message.Actions.ButtonCallbackManager;
+import cloud.thehsi.ComitasBotJ.Discord.Message.Cache.InternalMessageCache;
 import cloud.thehsi.ComitasBotJ.Discord.Message.InternalMessage;
 import cloud.thehsi.ComitasBotJ.Discord.Message.Reaction.InternalReaction;
+import cloud.thehsi.ComitasBotJ.Discord.Modal.ModalCallbackManager;
 import cloud.thehsi.ComitasBotJ.Discord.Role.InternalRole;
+import cloud.thehsi.ComitasBotJ.Discord.Stage.InternalStageInstance;
 import cloud.thehsi.ComitasBotJ.Discord.User.InternalMember;
 import cloud.thehsi.ComitasBotJ.Discord.User.InternalUser;
 import cloud.thehsi.ComitasBotJ.Event.EventManager;
@@ -20,7 +25,6 @@ import cloud.thehsi.ComitasBotJ.Event.Events.*;
 import cloud.thehsi.ComitasBotJ.Main;
 import cloud.thehsi.ComitasBotJ.Plugin.InternalPluginManager;
 import net.dv8tion.jda.api.audit.ActionType;
-import net.dv8tion.jda.api.entities.Activity;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.events.guild.GuildAuditLogEntryCreateEvent;
 import net.dv8tion.jda.api.events.guild.GuildBanEvent;
@@ -30,13 +34,18 @@ import net.dv8tion.jda.api.events.guild.member.GuildMemberRemoveEvent;
 import net.dv8tion.jda.api.events.guild.member.GuildMemberRoleAddEvent;
 import net.dv8tion.jda.api.events.guild.member.GuildMemberRoleRemoveEvent;
 import net.dv8tion.jda.api.events.guild.member.update.GuildMemberUpdateNicknameEvent;
+import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
+import net.dv8tion.jda.api.events.message.MessageBulkDeleteEvent;
 import net.dv8tion.jda.api.events.message.MessageDeleteEvent;
 import net.dv8tion.jda.api.events.message.MessageUpdateEvent;
 import net.dv8tion.jda.api.events.message.react.MessageReactionAddEvent;
 import net.dv8tion.jda.api.events.message.react.MessageReactionRemoveEvent;
 import net.dv8tion.jda.api.events.session.ReadyEvent;
+import net.dv8tion.jda.api.events.stage.StageInstanceCreateEvent;
+import net.dv8tion.jda.api.events.stage.StageInstanceDeleteEvent;
+import net.dv8tion.jda.api.events.stage.update.StageInstanceUpdateTopicEvent;
 import net.dv8tion.jda.api.events.user.update.UserUpdateGlobalNameEvent;
 import net.dv8tion.jda.api.events.user.update.UserUpdateNameEvent;
 import net.dv8tion.jda.api.exceptions.ErrorResponseException;
@@ -85,10 +94,7 @@ public class DiscordAPIListeners extends ListenerAdapter {
         }
         if (DebugLogging.isEventEnabled()) debugLogger.debug("Setting Bot Presence.");
 
-        if (!Main.conf().botActivityName.get().isBlank())
-            DiscordAPI.api().getPresence().setActivity(
-                    Activity.watching(Main.conf().botActivityName.get())
-            );
+        BotPresence.apply(event.getJDA());
 
         // Plugins get enabled once connected, so the whole API is available to them
         pluginManager.enablePlugins();
@@ -214,6 +220,11 @@ public class DiscordAPIListeners extends ListenerAdapter {
 
     @Override
     public void onMessageReceived(@NotNull net.dv8tion.jda.api.events.message.MessageReceivedEvent event) {
+        net.dv8tion.jda.api.entities.Message received = event.getMessage();
+        InternalMessageCache.get().recordSent(received.getIdLong(), event.getChannel().getIdLong(),
+                event.isFromGuild() ? event.getGuild().getIdLong() : 0, event.getAuthor().getIdLong(),
+                received.getContentRaw(), received.getTimeCreated().toInstant());
+
         if (DebugLogging.isEventEnabled()) debugLogger.debug("Firing a MessageReceivedEvent.");
         MessageReceivedEvent messageReceivedEvent = new InternalMessageReceivedEvent(event);
 
@@ -349,13 +360,24 @@ public class DiscordAPIListeners extends ListenerAdapter {
     @Override
     public void onMessageDelete(@NotNull MessageDeleteEvent event) {
         if (DebugLogging.isEventEnabled()) debugLogger.debug("Firing a MessageDeletedEvent.");
-        eventManager.callEvent(new InternalMessageDeletedEvent(event));
+        eventManager.callEvent(new InternalMessageDeletedEvent(event, InternalMessageCache.get().recordDeleted(event.getMessageIdLong())));
+    }
+
+    @Override
+    public void onMessageBulkDelete(@NotNull MessageBulkDeleteEvent event) {
+        // No MessageDeletedEvent is fired for bulk deletions (yet), but the cache should know about them
+        for (String id : event.getMessageIds())
+            InternalMessageCache.get().recordDeleted(Long.parseLong(id));
     }
 
     @Override
     public void onMessageUpdate(@NotNull MessageUpdateEvent event) {
         if (DebugLogging.isEventEnabled()) debugLogger.debug("Firing a MessageEditedEvent.");
-        MessageEditedEvent messageEditedEvent = new InternalMessageEditedEvent(event);
+        net.dv8tion.jda.api.entities.Message edited = event.getMessage();
+        MessageEditedEvent messageEditedEvent = new InternalMessageEditedEvent(event, InternalMessageCache.get().recordEdited(
+                edited.getIdLong(), event.getChannel().getIdLong(), event.isFromGuild() ? event.getGuild().getIdLong() : 0,
+                event.getAuthor().getIdLong(), edited.getContentRaw(), edited.getTimeCreated().toInstant(),
+                edited.getTimeEdited() == null ? null : edited.getTimeEdited().toInstant()));
 
         eventManager.callEvent(messageEditedEvent);
 
@@ -363,6 +385,30 @@ public class DiscordAPIListeners extends ListenerAdapter {
         }, error -> {
         });
         super.onMessageUpdate(event);
+    }
+
+    @Override
+    public void onModalInteraction(@NotNull ModalInteractionEvent event) {
+        ModalCallbackManager.runCallback(event);
+    }
+
+    @Override
+    public void onStageInstanceCreate(@NotNull StageInstanceCreateEvent event) {
+        if (DebugLogging.isEventEnabled()) debugLogger.debug("Firing a StageStartedEvent.");
+        eventManager.callEvent(new InternalStageEvents.Started(new InternalStageInstance(event.getInstance())));
+    }
+
+    @Override
+    public void onStageInstanceDelete(@NotNull StageInstanceDeleteEvent event) {
+        if (DebugLogging.isEventEnabled()) debugLogger.debug("Firing a StageEndedEvent.");
+        eventManager.callEvent(new InternalStageEvents.Ended(new InternalStageChannel(event.getChannel()), event.getInstance().getTopic()));
+    }
+
+    @Override
+    public void onStageInstanceUpdateTopic(@NotNull StageInstanceUpdateTopicEvent event) {
+        if (DebugLogging.isEventEnabled()) debugLogger.debug("Firing a StageTopicChangedEvent.");
+        eventManager.callEvent(new InternalStageEvents.TopicChanged(new InternalStageInstance(event.getInstance()),
+                event.getOldValue(), event.getNewValue()));
     }
 
     @Override

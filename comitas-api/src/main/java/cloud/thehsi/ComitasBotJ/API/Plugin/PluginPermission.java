@@ -73,7 +73,14 @@ public enum PluginPermission {
      * Applications run inside the plugin's sandbox, with the permissions the plugin was granted. Each application gets
      * its own class loader, so it can't see the plugin's classes and the plugin can't see the application's classes.
      */
-    JAVA_APPLICATIONS("java_applications", "Run Java Applications (sandboxed jars)");
+    JAVA_APPLICATIONS("java_applications", "Run Java Applications (sandboxed jars)"),
+
+    /**
+     * Allows recording members in voice channels
+     * ({@link cloud.thehsi.ComitasBotJ.API.Discord.Voice.VoiceConnection#recordChannel(java.time.Duration)} and
+     * {@link cloud.thehsi.ComitasBotJ.API.Discord.Voice.VoiceConnection#recordUser(cloud.thehsi.ComitasBotJ.API.Discord.User.User, java.time.Duration)}).
+     */
+    VOICE_RECORDING("voice_recording", "Voice Recording (record members in voice channels)");
 
     private final @NotNull String key;
     private final @NotNull String displayName;

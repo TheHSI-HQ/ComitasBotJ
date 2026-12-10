@@ -13,6 +13,9 @@ import cloud.thehsi.ComitasBotJ.Discord.BotPermissionSnapshot;
 import cloud.thehsi.ComitasBotJ.Discord.Commands.InternalCommandRegistry;
 import cloud.thehsi.ComitasBotJ.Discord.DiscordAPI;
 import cloud.thehsi.ComitasBotJ.Discord.Message.Actions.ButtonCallbackManager;
+import cloud.thehsi.ComitasBotJ.Discord.Message.Cache.InternalMessageCache;
+import cloud.thehsi.ComitasBotJ.Discord.Modal.ModalCallbackManager;
+import cloud.thehsi.ComitasBotJ.Discord.Voice.VoiceManager;
 import cloud.thehsi.ComitasBotJ.Event.EventManager;
 import cloud.thehsi.ComitasBotJ.Event.Events.InternalPackageSentEvent;
 import cloud.thehsi.ComitasBotJ.Main;
@@ -430,6 +433,9 @@ public class InternalPluginManager implements PluginManager {
         scheduler.cancelAllExcept(basePlugin);
         if (DebugLogging.isBasicEnabled()) debugLogger.debug("Clearing all Button Callbacks");
         ButtonCallbackManager.unregisterAllExcept(basePlugin);
+        ModalCallbackManager.unregisterAllExcept(basePlugin);
+        if (DebugLogging.isBasicEnabled()) debugLogger.debug("Stopping plugin voice playbacks and recordings");
+        VoiceManager.unregisterAllExcept(basePlugin);
         if (DebugLogging.isBasicEnabled()) debugLogger.debug("Clearing all Events");
         eventManager.clearEventListeners();
     }
@@ -597,6 +603,8 @@ public class InternalPluginManager implements PluginManager {
         consoleCommandRegistry.unregisterAll(plugin);
         scheduler.cancelAll(plugin);
         ButtonCallbackManager.unregisterAll(plugin);
+        ModalCallbackManager.unregisterAll(plugin);
+        VoiceManager.unregisterAll(plugin);
         eventManager.unregisterListeners(plugin);
     }
 
@@ -643,6 +651,8 @@ public class InternalPluginManager implements PluginManager {
             logger.warn("Error during config reload: ", e);
             logger.warn("Old config will be preserved");
         }
+        // The presence is applied once the bot is connected again
+        InternalMessageCache.get().applySettings();
 
 
         if (DebugLogging.isBasicEnabled())//noinspection LoggingSimilarMessage

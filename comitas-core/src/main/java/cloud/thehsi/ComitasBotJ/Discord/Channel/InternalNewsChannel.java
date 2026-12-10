@@ -2,19 +2,19 @@ package cloud.thehsi.ComitasBotJ.Discord.Channel;
 
 import cloud.thehsi.ComitasBotJ.API.Discord.Channel.NewsChannel;
 import cloud.thehsi.ComitasBotJ.API.Discord.Channel.TextChannel;
-import cloud.thehsi.ComitasBotJ.API.Discord.Permission;
-import cloud.thehsi.ComitasBotJ.Discord.BotPermissions;
 import cloud.thehsi.ComitasBotJ.API.Discord.Exceptions.MessageNotFoundException;
 import cloud.thehsi.ComitasBotJ.API.Discord.Exceptions.NewsChannelMessageAlreadyCrossposted;
 import cloud.thehsi.ComitasBotJ.API.Discord.Guild.Guild;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.Message;
+import cloud.thehsi.ComitasBotJ.API.Discord.Permission;
 import cloud.thehsi.ComitasBotJ.App.DebugLogging;
+import cloud.thehsi.ComitasBotJ.Discord.BotPermissions;
 import cloud.thehsi.ComitasBotJ.Discord.Guild.InternalGuild;
 import net.dv8tion.jda.api.exceptions.ErrorResponseException;
 import net.dv8tion.jda.api.requests.ErrorResponse;
 import org.jetbrains.annotations.NotNull;
 
-public class InternalNewsChannel extends InternalMessageChannel implements NewsChannel {
+public class InternalNewsChannel extends InternalMessageChannel implements NewsChannel, CategorizableChannelSupport, TopicChannelSupport {
     @NotNull
     final net.dv8tion.jda.api.entities.channel.concrete.NewsChannel channel;
 
@@ -27,6 +27,11 @@ public class InternalNewsChannel extends InternalMessageChannel implements NewsC
     @NotNull
     @Override
     public net.dv8tion.jda.api.entities.channel.concrete.NewsChannel channel() {
+        return channel;
+    }
+
+    @Override
+    public @NotNull net.dv8tion.jda.api.entities.channel.middleman.GuildChannel manageableChannel() {
         return channel;
     }
 

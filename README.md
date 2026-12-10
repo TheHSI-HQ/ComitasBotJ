@@ -23,7 +23,7 @@ Also known as the continuation of [ComitasBot](https://git.thehsi.cloud/TheHSI/C
 
 ### Requirements
 
-- Java 21 or newer
+- Java 25 or newer (plugins are still compiled for Java 21)
 - Discord Bot Token
 - Internet access to communicate with Discord
 
@@ -41,7 +41,7 @@ java -jar comitas-core-<version>.jar
 
 1. Prerequisites:
 
-   - Java 21 or newer
+   - Java 25 or newer (plugins are still compiled for Java 21)
    - Maven
    - Git
 
@@ -117,10 +117,11 @@ Comitas API and a safe subset of the JDK:
   unavailable. Plugin jars bundling JDA are refused.
 - Everything else needs a permission, which the server owner grants per plugin:
 
-| Permission     | Allows                                                                                    |
-|----------------|-------------------------------------------------------------------------------------------|
-| `network`      | Outgoing network access (`HttpClient`, sockets, `http(s)://` URLs)                        |
-| `file_storage` | Writing files in the plugin's own folder, `data/volumes/<Plugin UUID>/` (always readable) |
+| Permission        | Allows                                                                                    |
+|-------------------|-------------------------------------------------------------------------------------------|
+| `network`         | Outgoing network access (`HttpClient`, sockets, `http(s)://` URLs)                        |
+| `file_storage`    | Writing files in the plugin's own folder, `data/volumes/<Plugin UUID>/` (always readable) |
+| `voice_recording` | Recording members in voice channels                                                       |
 
 Each plugin sees its own, fake file system: `/` is `data/volumes/<Plugin UUID>/` and `/mnt/<name>` are its mount points.
 Without `file_storage`, the plugin can only read its folder.
@@ -220,14 +221,39 @@ isn't loaded, if the bot lacks a required permission in every guild, otherwise m
 
 The `server.properties` file is automatically created on the first startup. It is used to persistently configure ComitasBotJ.
 
-| Property                    | Type     | Default       | Description                                                                                                                                                                 |
-|-----------------------------|----------|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `enabled`                   | boolean  | `true`        | Enables or disables the bot                                                                                                                                                 |
-| `load-plugins`              | boolean  | `true`        | Enables or disables the loading of plugins                                                                                                                                  |
-| `allowed-plugins`           | string[] | `*`           | A comma-separated list of plugin names or UUIDs. Plugins that do not match any entry will not be loaded. Optionally, suffix the plugin name / uuid with `!sha256=FILE_HASH` |
-| `bot-activity-name`         | string   | `ComitasBotJ` | The activity name displayed by the bot.                                                                                                                                     |
-| `plugin-permission-default` | string   | `ask`         | What new plugins are granted without asking: `ask` (ask on the console), `all` (not recommended), `required` or `none`                                                      |
-| `compatibility-layer`       | boolean  | `true`        | Runs plugins built against an older API version in [compatibility mode](docs/COMPATIBILITY.md) instead of rejecting them                                                    |
+| Property                       | Type     | Default       | Description                                                                                                                                                                 |
+|--------------------------------|----------|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `enabled`                      | boolean  | `true`        | Enables or disables the bot                                                                                                                                                 |
+| `load-plugins`                 | boolean  | `true`        | Enables or disables the loading of plugins                                                                                                                                  |
+| `allowed-plugins`              | string[] | `*`           | A comma-separated list of plugin names or UUIDs. Plugins that do not match any entry will not be loaded. Optionally, suffix the plugin name / uuid with `!sha256=FILE_HASH` |
+| `bot-activity-name`            | string   | `ComitasBotJ` | The activity name displayed by the bot, empty for none                                                                                                                      |
+| `bot-activity-type`            | string   | `watching`    | How the activity is shown: `watching`, `playing`, `listening`, `competing` or `custom`                                                                                      |
+| `bot-status`                   | string   | `online`      | The bot's online status: `online`, `idle` or `dnd`                                                                                                                          |
+| `plugin-permission-default`    | string   | `ask`         | What new plugins are granted without asking: `ask` (ask on the console), `all` (not recommended), `required` or `none`                                                      |
+| `compatibility-layer`          | boolean  | `true`        | Runs plugins built against an older API version in [compatibility mode](docs/COMPATIBILITY.md) instead of rejecting them                                                    |
+| `prune-guild-commands`         | boolean  | `false`       | Removes guild commands no plugin registered (they may belong to another application of the same bot)                                                                        |
+| `plugin-data-quota-mb`         | number   | `0`           | The maximum size of each plugin's data folder in MB, `0` for no limit                                                                                                       |
+| `message-cache`                | boolean  | `false`       | Stores the messages the bot sees in `data/messages.db`, so plugins know the content of edited and deleted messages                                                          |
+| `message-cache-retention-days` | number   | `7`           | After how many days cached messages are removed                                                                                                                             |
+
+Most settings can be changed while the bot is running with the `settings` console command:
+
+```text
+> settings                          # lists every setting and its value
+> settings bot-activity-name        # shows a setting, its allowed values and when a change applies
+> settings bot-activity-type playing
+> settings bot-activity-name with plugins
+> settings message-cache true
+```
+
+Values are validated before they are saved to `server.properties`. The presence and the message cache change
+immediately,
+plugin related settings on the next `reload`, `enabled` after a restart. Plugins can read the settings, but not change
+them.
+
+> [!NOTE]
+> The message cache stores message content on disk. Only enable it if the people on your servers are fine with that, and
+> keep `message-cache-retention-days` as short as your plugins need.
 
 ### File Structure
 
@@ -245,6 +271,7 @@ The following files and directories are created and used by ComitasBotJ:
 └── data/                      # Everything ComitasBotJ manages, never accessible to plugins
     ├── token.secret           # The file containing the Discord bot token
     ├── .cache/                # Instance lock, prevents two instances controlling the same bot
+    ├── messages.db            # The message cache, if enabled (SQLite)
     ├── persistent/
     │   └── <uuid>.dat         # Persistent data storage of a plugin
     ├── security/

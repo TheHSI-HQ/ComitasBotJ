@@ -1,5 +1,7 @@
 package cloud.thehsi.ComitasBotJ.API.Discord.Channel;
 
+import cloud.thehsi.ComitasBotJ.API.Discord.Channel.Attributes.ICategorizableChannel;
+import cloud.thehsi.ComitasBotJ.API.Discord.Channel.Attributes.ITopicChannel;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.Message;
 import cloud.thehsi.ComitasBotJ.API.Discord.Permission;
 import cloud.thehsi.ComitasBotJ.API.Discord.RequiresBotPermission;
@@ -10,7 +12,7 @@ import org.jetbrains.annotations.NotNull;
  * Represents a news channel
  */
 @SuppressWarnings("unused")
-public interface NewsChannel extends MessageChannel, GuildChannel {
+public interface NewsChannel extends MessageChannel, GuildChannel, ICategorizableChannel, ITopicChannel {
     /**
      * Crosspost a message (publish it to all following channels)
      *

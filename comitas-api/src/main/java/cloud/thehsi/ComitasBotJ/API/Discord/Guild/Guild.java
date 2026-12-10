@@ -1,17 +1,19 @@
 package cloud.thehsi.ComitasBotJ.API.Discord.Guild;
 
-import cloud.thehsi.ComitasBotJ.API.Discord.Channel.Channel;
-import cloud.thehsi.ComitasBotJ.API.Discord.Channel.GuildChannel;
+import cloud.thehsi.ComitasBotJ.API.Discord.Channel.*;
 import cloud.thehsi.ComitasBotJ.API.Discord.Permission;
 import cloud.thehsi.ComitasBotJ.API.Discord.RequiresBotPermission;
 import cloud.thehsi.ComitasBotJ.API.Discord.RequiresBotPermission.Scope;
 import cloud.thehsi.ComitasBotJ.API.Discord.Role.Role;
 import cloud.thehsi.ComitasBotJ.API.Discord.User.Member;
 import cloud.thehsi.ComitasBotJ.API.Discord.User.User;
+import cloud.thehsi.ComitasBotJ.API.Discord.Voice.VoiceConnection;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
+import java.awt.*;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -247,4 +249,125 @@ public interface Guild {
      * @return Is the bot a member of this guild
      */
     boolean amIMember();
+
+    /**
+     * Get the {@code @everyone} role, every member has it
+     *
+     * @return The public role
+     */
+    @NotNull
+    Role getPublicRole();
+
+    /**
+     * Get the categories of this guild
+     *
+     * @return The categories, sorted by position
+     */
+    @NotNull
+    @Unmodifiable
+    List<Category> getCategories();
+
+    /**
+     * Get a category by id
+     *
+     * @param id The category id
+     * @return The category, or null if there is none with that id
+     */
+    @Nullable
+    Category getCategoryById(long id);
+
+    /**
+     * Create a category
+     *
+     * @param name The category name, 1-100 characters
+     * @return The new category
+     */
+    @RequiresBotPermission(value = Permission.MANAGE_CHANNEL, scope = Scope.GUILD)
+    @NotNull
+    Category createCategory(@NotNull String name);
+
+    /**
+     * Create a text channel
+     *
+     * @param name     The channel name, 1-100 characters
+     * @param category The category to create it in (it inherits the category's permission overrides), null for none
+     * @return The new channel
+     */
+    @RequiresBotPermission(value = Permission.MANAGE_CHANNEL, scope = Scope.GUILD)
+    @NotNull
+    TextChannel createTextChannel(@NotNull String name, @Nullable Category category);
+
+    /**
+     * Create a voice channel
+     *
+     * @param name     The channel name, 1-100 characters
+     * @param category The category to create it in (it inherits the category's permission overrides), null for none
+     * @return The new channel
+     */
+    @RequiresBotPermission(value = Permission.MANAGE_CHANNEL, scope = Scope.GUILD)
+    @NotNull
+    VoiceChannel createVoiceChannel(@NotNull String name, @Nullable Category category);
+
+    /**
+     * Create a stage channel, requires the guild to be a community ({@link #isCommunity()})
+     *
+     * @param name     The channel name, 1-100 characters
+     * @param category The category to create it in (it inherits the category's permission overrides), null for none
+     * @return The new channel
+     */
+    @RequiresBotPermission(value = Permission.MANAGE_CHANNEL, scope = Scope.GUILD)
+    @NotNull
+    StageChannel createStageChannel(@NotNull String name, @Nullable Category category);
+
+    /**
+     * Create an announcement channel, requires the guild to be a community ({@link #isCommunity()})
+     *
+     * @param name     The channel name, 1-100 characters
+     * @param category The category to create it in (it inherits the category's permission overrides), null for none
+     * @return The new channel
+     */
+    @RequiresBotPermission(value = Permission.MANAGE_CHANNEL, scope = Scope.GUILD)
+    @NotNull
+    NewsChannel createNewsChannel(@NotNull String name, @Nullable Category category);
+
+    /**
+     * Create a forum channel
+     *
+     * @param name     The channel name, 1-100 characters
+     * @param category The category to create it in (it inherits the category's permission overrides), null for none
+     * @return The new channel
+     */
+    @RequiresBotPermission(value = Permission.MANAGE_CHANNEL, scope = Scope.GUILD)
+    @NotNull
+    ForumChannel createForumChannel(@NotNull String name, @Nullable Category category);
+
+    /**
+     * Create a role without permissions, it is placed above {@code @everyone}
+     *
+     * @param name The role name, 1-100 characters
+     * @return The new role
+     */
+    @RequiresBotPermission(value = Permission.MANAGE_ROLES, scope = Scope.GUILD)
+    @NotNull
+    Role createRole(@NotNull String name);
+
+    /**
+     * Create a role, it is placed above {@code @everyone}. The bot can only grant permissions it has itself.
+     *
+     * @param name        The role name, 1-100 characters
+     * @param color       The role color, null for none
+     * @param permissions The permissions of the role
+     * @return The new role
+     */
+    @RequiresBotPermission(value = Permission.MANAGE_ROLES, scope = Scope.GUILD)
+    @NotNull
+    Role createRole(@NotNull String name, @Nullable Color color, @NotNull Collection<Permission> permissions);
+
+    /**
+     * Get the bot's voice connection in this guild
+     *
+     * @return The connection, or null if the bot isn't connected to a voice channel of this guild
+     */
+    @Nullable
+    VoiceConnection getVoiceConnection();
 }

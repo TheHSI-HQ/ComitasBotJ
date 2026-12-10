@@ -10,6 +10,7 @@ import cloud.thehsi.ComitasBotJ.API.Discord.Message.Attachment.AttachmentUpload;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.Components.Component;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.Embeds.*;
 import cloud.thehsi.ComitasBotJ.API.Discord.User.User;
+import cloud.thehsi.ComitasBotJ.API.Discord.Voice.AudioSource;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -90,4 +91,12 @@ public interface UtilityBackend {
     @NotNull
     @ApiStatus.Internal
     Button createActionButton(@NotNull String idOrUrl, @NotNull Emoji emoji, @NotNull ButtonStyle buttonStyle, @Nullable Consumer<ButtonPressedContext> callback);
+
+    @NotNull
+    @ApiStatus.Internal
+    AudioSource createAudioSource(@NotNull Path path) throws IOException;
+
+    @NotNull
+    @ApiStatus.Internal
+    AudioSource createAudioSource(@NotNull String name, byte[] data);
 }

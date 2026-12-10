@@ -4,12 +4,12 @@
 ComitasBotJ plugins are Java projects that extend the functionality of a running ComitasBotJ instance. A plugin can respond to events, register commands, interact with the bot API, and provide additional functionality.
 
 > [!IMPORTANT]
-> ComitasBotJ requires Java 21 or newer.
+> Plugins are compiled for Java 21 or newer, the ComitasBotJ server itself needs Java 25.
 
 > [!NOTE]
 > This documentation is a work in progress.
 
-This guide walks you through creating your first ComitasBotJ plugin using IntelliJ IDEA, then covers the rest of the API in reference form: events, messages, components, embeds, attachments, reactions & emoji, buttons, commands (static, console and dynamic), the scheduler, persistent data and the plugin manager.
+This guide walks you through creating your first ComitasBotJ plugin using IntelliJ IDEA, then covers the rest of the API in reference form: events, messages, components, embeds, attachments, reactions & emoji, buttons, modals, commands (static, dynamic, subcommands and console), guild management (channels, categories & roles), voice (playing & recording audio), stages, server settings, the message cache, the scheduler, persistent data and the plugin manager.
 
 ## Table of Contents
 
@@ -23,8 +23,17 @@ This guide walks you through creating your first ComitasBotJ plugin using Intell
 * [Attachments & Uploads](#attachments--uploads)
 * [Reactions & Emoji](#reactions--emoji)
 * [Buttons & Action Rows](#buttons--action-rows)
+* [Modals](#modals)
 * [Commands](#commands)
+  * [Static (Annotated) Commands](#static-annotated-commands)
+  * [Dynamic Commands](#dynamic-commands)
+  * [Subcommands & Parent Commands](#subcommands--parent-commands)
+* [Guild Management: Channels, Categories & Roles](#guild-management-channels-categories--roles)
 * [Voice Channels & Announcements](#voice-channels--announcements)
+* [Playing & Recording Audio](#playing--recording-audio)
+* [Stages](#stages)
+* [Server Settings](#server-settings)
+* [Message Cache](#message-cache)
 * [Console Commands](#console-commands)
 * [Scheduler](#scheduler)
 * [Persistent Data Storage](#persistent-data-storage)
@@ -233,8 +242,8 @@ A `Listener` class can hold as many `@EventHandler` methods as you want, each on
 |---|---|
 | `BotUpdatePresenceEvent` | The bot's own presence (status/activity) is updated. |
 | `MessageReceivedEvent` | Any message is sent in a channel the bot can see. |
-| `MessageEditedEvent` | A message is edited. |
-| `MessageDeletedEvent` | A message is deleted. |
+| `MessageEditedEvent` | A message is edited. `getPreviousVersion()` has the content before the edit, if the [message cache](#message-cache) is enabled. |
+| `MessageDeletedEvent` | A message is deleted. `getCachedMessage()` has its content, if the [message cache](#message-cache) is enabled. |
 | `ReactionUpdatedEvent` | A reaction on a message is added, removed, or cleared. |
 | `UserJoinGuildEvent` | A member joins a guild. |
 | `UserLeaveGuildEvent` | A member leaves a guild. |
@@ -246,6 +255,10 @@ A `Listener` class can hold as many `@EventHandler` methods as you want, each on
 | `UserChangeUserNameEvent` | A user changes their username. |
 | `UserChangeGlobalDisplayNameEvent` | A user changes their global display name. |
 | `UserChangeGuildDisplayNameEvent` | A member changes their guild-specific display name (nickname). |
+| `StageStartedEvent` | A stage goes live (see [Stages](#stages)). |
+| `StageEndedEvent` | A stage ends. |
+| `StageTopicChangedEvent` | The topic of a live stage changes. |
+| `SettingChangedEvent` | The server owner changes a setting with the `settings` console command (see [Server Settings](#server-settings)). |
 | `PackageSentEvent<T>` | A plugin broadcasts a `Package` (see [Plugin Manager & Cross-Plugin Communication](#plugin-manager--cross-plugin-communication)). |
 
 Every event implements the marker interface `Event`, which exposes `getOrigin()` — either `EventOrigin.EXTERNAL` (caused by Discord/Comitas) or `EventOrigin.UNDO` (caused by undoing another event, see below).
@@ -303,6 +316,8 @@ Comitas.getPluginManager();           // PluginManager — events, metadata, pac
 Comitas.getCommandRegistry();         // CommandRegistry — register slash commands
 Comitas.getConsoleCommandRegistry();  // ConsoleCommandRegistry — register console commands
 Comitas.getScheduler();               // Scheduler — async & repeating tasks
+Comitas.getSettings();                // ServerSettings — the server owner's settings, read only
+Comitas.getMessageCache();            // MessageCache — old versions of edited and deleted messages (opt-in)
 Comitas.getServerVersion();           // The running Comitas server version
 Comitas.shutdown();                   // Shuts down the bot
 ```
@@ -581,6 +596,46 @@ Available styles: `primary`, `secondary`, `success`, `danger` (each take either 
 
 The callback receives a `ButtonPressedContext`, a `RepliableInteraction` that additionally exposes `getButtonId()` and `getMessage()` (the `MyMessage` the button is attached to, so you can edit it in place as shown above).
 
+## Modals
+
+A modal is a popup form with up to five text fields. Commands and button presses can answer with one, both contexts are a
+`ModalCapableInteraction`:
+
+```java
+@Command(name = "feedback", description = "Send feedback")
+public void feedback(@NotNull CommandRanContext ctx) {
+    ctx.replyModal(Modal.create("feedback", "Send feedback", submitted -> {
+                String name = submitted.getValue("name");
+                String text = submitted.getValue("text"); // null, the field is optional and was left empty
+                submitted.replyEphemeral(Component.text("Thanks for your feedback, " + name + "!"));
+            })
+            .addTextInput(TextInput.shortText("name", "Your name").setMaxLength(32))
+            .addTextInput(TextInput.paragraph("text", "Feedback")
+                    .setDescription("What should we improve?")
+                    .setPlaceholder("Be as detailed as you like")
+                    .setRequired(false)));
+}
+```
+
+* `replyModal` has to be the **first** reply, it isn't possible after `acknowledge()` or another reply
+  (an `InteractionAlreadyUsedException` is thrown), and Discord only accepts it within 3 seconds of the interaction.
+* The callback runs once the user submits the modal, as your plugin. Users can close a modal without submitting it,
+  nothing runs then. Each shown modal gets its own callback, so showing the same `Modal` twice is fine.
+* `ModalSubmittedContext` is a `RepliableInteraction`: reply, reply ephemerally or `acknowledge()` it.
+  `getValues()` maps every filled field's id to its text, `getMember()` is the submitting member (null outside of guilds) and
+  `getMessage()` the message whose button opened the modal (null for commands).
+* `TextInput`s are required by default. `setMinLength` / `setMaxLength` (up to 4000), `setValue` (pre-filled text),
+  `setPlaceholder` and `setDescription` (shown below the label) are optional. Titles and labels are limited to 45 characters,
+  ids to 64.
+
+Buttons open modals the same way:
+
+```java
+Button.primary("report", "Report", pressed -> pressed.replyModal(
+        Modal.create("report", "Report a problem", submitted -> submitted.acknowledge())
+                .addTextInput(TextInput.paragraph("problem", "What happened?"))));
+```
+
 ## Commands
 
 ComitasBotJ supports three ways to register commands: **static** slash commands (compile-time, type-safe, preferred), **dynamic** slash commands (built at runtime), and **console** commands (typed into the bot's console, not Discord).
@@ -651,7 +706,7 @@ Comitas.getCommandRegistry().register(sayCommand);
 
 `CommandArgumentType` ships typed constants: `STRING`, `NUMBER` (`Long`), `DOUBLE`, `BOOLEAN`, `USER`, `CHANNEL`, `ROLE`, `ATTACHMENT`. Use `CommandArgumentProvider#has(identifier)` to check presence before reading an optional argument.
 
-### Subcommands
+### Subcommands & Parent Commands
 
 Discord groups related commands as subcommands: `/mod ban`, or one level deeper in a group, `/mod roles add`. Declare the
 top level (parent) command with `@CommandParent` on a `CommandSupplier`, then turn any `@Command` method into a subcommand
@@ -716,6 +771,42 @@ registry.register(
 
 Every dynamic subcommand is sent to Discord when it is registered, register the parent first.
 
+#### Reference: Parent Commands
+
+`@CommandParent` (on a `CommandSupplier` class, repeatable) declares a parent command:
+
+| Attribute             | Default                         | Description                                                                                          |
+|-----------------------|---------------------------------|------------------------------------------------------------------------------------------------------|
+| `name`                | (required)                      | The top level command, `/name`. Lowercase, not used by any other command                             |
+| `description`         | (required)                      | Shown in Discord's command list                                                                      |
+| `groups`              | `{}`                            | `@CommandGroup(name, description)`s, the groups of `/name group subcommand`                          |
+| `commandType`         | `{ CommandType.GUILD_INSTALL }` | Where the command can be installed, applies to all subcommands                                       |
+| `commandContextType`  | `{ CommandContextType.GUILD }`  | Where the command can be run (`GUILD`, `BOT_DM`, `PRIVATE_CHANNEL`), applies to all subcommands      |
+| `requiredPermissions` | `{}`                            | Who can see and run the command, empty for everyone, applies to all subcommands                      |
+| `nsfw`                | `false`                         | Only usable in age restricted channels, applies to all subcommands                                   |
+
+`@CommandGroup` has a `name` (lowercase, unique among the parent's groups and direct subcommands) and a `description`.
+
+A `@Command` becomes a subcommand through two attributes:
+
+| Attribute | Default | Description                                                                                       |
+|-----------|---------|---------------------------------------------------------------------------------------------------|
+| `parent`  | `""`    | The `name` of a declared parent, empty for a regular top level command                            |
+| `group`   | `""`    | The `name` of a group of that parent, empty for a direct subcommand (`/parent subcommand`)         |
+
+`CommandParentBuilder` is the dynamic counterpart, register it with `CommandRegistry#register(CommandParentBuilder)`:
+
+| Method                                      | Description                                                    |
+|---------------------------------------------|----------------------------------------------------------------|
+| `new CommandParentBuilder(name, description)` | Declares the parent `/name`                                  |
+| `addGroup(name, description)`               | Adds a subcommand group                                        |
+| `setRequiredPermissions(Permission...)`     | Who can see and run the command, applies to all subcommands    |
+| `setCommandTypes(CommandType...)`           | Where the command can be installed                             |
+| `setCommandContextTypes(CommandContextType...)` | Where the command can be run                               |
+| `setNsfw(boolean)`                          | Only usable in age restricted channels                         |
+
+`DynamicCommandBuilder#setParent(name)` and `#setGroup(name)` turn a dynamic command into a subcommand of it.
+
 ### Permissions
 
 Both command flavors (and `@CommandParent`) take `Permission[]` to gate access — e.g. `Permission.ADMINISTRATOR`, `Permission.MANAGE_MESSAGES`, `Permission.BAN_MEMBERS`, `Permission.KICK_MEMBERS`. Leave the array empty to allow anyone to use the command.
@@ -746,6 +837,263 @@ Announcement channels can be followed, their crossposted messages then also appe
 ```java
 newsChannel.follow(textChannel); // needs MANAGE_WEBHOOKS in the target channel
 ```
+
+Stage channels are `StageChannel`s (a `VoiceChannel` with speakers and an audience), see [Stages](#stages).
+
+## Guild Management: Channels, Categories & Roles
+
+### Creating Channels & Categories
+
+`Guild` creates every kind of channel, optionally inside a category (the channel then inherits the category's permission
+overrides). All of them need `MANAGE_CHANNEL`:
+
+```java
+Guild guild = ctx.getGuild();
+Category category = guild.createCategory("Events");
+
+TextChannel announcements = guild.createTextChannel("announcements", category);
+VoiceChannel lounge = guild.createVoiceChannel("Lounge", category);
+ForumChannel ideas = guild.createForumChannel("ideas", null);       // null: not in a category
+StageChannel stage = guild.createStageChannel("Town Hall", category); // community guilds only
+NewsChannel news = guild.createNewsChannel("news", null);             // community guilds only
+
+category.createTextChannel("schedule");  // shortcut for guild.createTextChannel("schedule", category)
+category.getChannels();                  // the channels in the category, by position
+guild.getCategories();                   // every category
+```
+
+Categories are `Category` channels, `ChannelType.CATEGORY` and `Guild#getChannelById` resolve to them as well.
+
+### Editing Channels
+
+Every guild channel except threads is an `IManageableChannel`: it can be renamed (`setName`), moved in the channel list
+(`getPosition` / `setPosition`), deleted (`delete`, deleting a category keeps its channels) and has permission overrides.
+Text, announcement, voice, stage and forum channels are also `ICategorizableChannel`s:
+
+```java
+channel.setName("old-announcements");
+channel.setCategory(archive);            // null moves it out of its category
+channel.syncPermissionsWithCategory();   // copies the category's overrides
+channel.isSyncedWithCategory();
+```
+
+Text, announcement and forum channels have a topic (`ITopicChannel`, for forums it's the post guidelines) and can be marked
+NSFW:
+
+```java
+textChannel.setTopic("Read the rules first");
+textChannel.setNSFW(false);
+textChannel.setSlowmode(10);  // seconds between two messages, 0 disables it
+voiceChannel.setBitrate(64_000);
+voiceChannel.setUserLimit(5);
+```
+
+### Permission Overrides
+
+Overrides allow or deny permissions for a role or a member in one channel. Permissions in neither list are inherited
+from the guild. Setting an override replaces the previous one, changing overrides needs `MANAGE_ROLES` in the channel,
+and the bot can only allow or deny permissions it has itself:
+
+```java
+// A private channel: hidden from @everyone, visible to the moderators
+Role everyone = guild.getPublicRole();
+channel.setPermissionOverride(everyone, List.of(), List.of(Permission.VIEW_CHANNEL));
+channel.setPermissionOverride(moderators, List.of(Permission.VIEW_CHANNEL, Permission.SEND_MESSAGES), List.of());
+
+PermissionOverride override = channel.getPermissionOverride(member); // null if there is none
+channel.removePermissionOverride(member);
+```
+
+### Roles
+
+```java
+Role role = guild.createRole("Event Team");                         // no permissions, no color
+Role helper = guild.createRole("Helper", Color.ORANGE, List.of(Permission.MANAGE_MESSAGES));
+
+role.setName("Event Staff");
+role.setColor(new Color(0x5865F2));  // null removes the color
+role.setPermissions(List.of(Permission.MOVE_MEMBERS, Permission.MUTE_MEMBERS));
+role.setHoisted(true);               // shown separately in the member list
+role.setMentionable(true);
+role.setPosition(3);                 // 0 is directly above @everyone
+role.delete();
+
+member.addRole(role);                // see Member
+```
+
+All of them need `MANAGE_ROLES`. Discord only lets the bot edit, move and assign roles **below its own highest role**,
+otherwise a `RoleHierarchyException` is thrown. Managed roles (`isManaged()`, e.g. bot or booster roles) and `@everyone`
+(`isPublicRole()`) can't be edited like other roles.
+
+## Playing & Recording Audio
+
+> [!NOTE]
+> Discord end-to-end encrypts all voice connections (DAVE). ComitasBotJ ships the native encryption library for Linux
+> (x86-64, aarch64), Windows (x86-64) and macOS. On other platforms `join()` throws a `VoiceConnectionException`.
+
+### Joining
+
+```java
+VoiceChannel channel = member.getVoiceChannel();
+VoiceConnection connection = channel.join();  // needs CONNECT (and MOVE_MEMBERS if the channel is full)
+```
+
+`join()` returns immediately, the connection is established in the background. You can play audio right away, it starts
+once the bot is connected. A guild has **one** voice connection, shared by all plugins: joining another channel of the same
+guild moves the bot. `guild.getVoiceConnection()` returns the current one (or null), `connection.disconnect()` leaves.
+
+To wait for the connection, use `awaitConnection(timeout)`, but not in event handlers, commands, buttons or modals:
+they run on the thread which receives the connection from Discord, so it throws an `IllegalStateException` there. Use a
+scheduler task instead:
+
+```java
+Comitas.getScheduler().runTaskAsynchronously(plugin, () -> {
+    try {
+        if (connection.awaitConnection(Duration.ofSeconds(10)))
+            plugin.getLogger().info("Connected to {}", connection.getChannel().getName());
+    } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+    }
+});
+```
+
+### Playing Audio
+
+```java
+AudioSource source = AudioSource.fromFile(getDataFolder().resolve("jingle.wav"));
+Playback playback = connection.play(source);  // needs SPEAK, replaces what is playing
+
+playback.setPaused(true);
+playback.getPosition();                        // how much was played
+playback.onFinish(() -> connection.disconnect());
+playback.stop();
+```
+
+Supported formats, detected from the content:
+
+| Format              | Notes                                                                                                             |
+|---------------------|-------------------------------------------------------------------------------------------------------------------|
+| WAV, AIFF, AU (PCM) | Any sample rate, mono or stereo, converted to 48 kHz stereo                                                       |
+| Ogg Opus            | Sent without re-encoding, needs 20 ms frames (the default of `opusenc` and `ffmpeg -c:a libopus`)                  |
+
+Convert other formats (MP3, AAC, FLAC, ...) first, e.g. `ffmpeg -i song.mp3 -c:a libopus song.ogg`. Unsupported data throws an
+`UnsupportedAudioFormatException`. `AudioSource.fromBytes(name, data)` loads audio from memory (e.g. a downloaded file),
+`getDuration()` tells how long it plays. The whole file is kept in memory while it plays.
+
+In a stage channel the bot has to become a speaker first, see [Stages](#stages).
+
+### Recording
+
+Recording requires the `voice_recording` permission (see [Sandbox & Permissions](#sandbox--permissions)). **Only record people
+who agreed to it**, and tell them before you do.
+
+```java
+// Everyone in the channel, mixed into one track
+Recording all = connection.recordChannel(Duration.ofMinutes(5));
+// A single user
+Recording one = connection.recordUser(member, Duration.ofMinutes(5));
+
+one.onFinish(() -> channel.sendMessage(new MessageData(
+        Component.text("Here's the recording:"),
+        AttachmentUpload.from("recording.wav", one.toWav()))));
+// ... later
+one.stop();
+```
+
+* A recording stops at its maximum duration (at most `VoiceConnection.MAX_RECORDING_DURATION`, 15 minutes), on `stop()`,
+  or when the connection closes. Several recordings can run at the same time.
+* Recordings are kept in memory as 48 kHz, 16 bit stereo PCM (about 11 MB per minute). `toWav()` returns a WAV file,
+  `toPcm()` the raw big endian samples. Both work while recording.
+* Discord only sends a user's audio while they speak. The pauses are recorded as silence, so user recordings keep the
+  timing of the conversation.
+* `AudioSource.fromBytes("recording.wav", recording.toWav())` plays a recording back.
+* The bot can't record (or play) video, Discord doesn't allow bots to send or receive video or screen shares.
+
+When your plugin is unloaded, its playback and recordings are stopped, and connections it opened are closed.
+
+## Stages
+
+Stage channels resolve to `StageChannel`. A stage is live while it has a `StageInstance`:
+
+```java
+StageChannel stage = (StageChannel) guild.getChannelById(id);
+
+StageInstance live = stage.startStage("Weekly Q&A");   // needs MANAGE_CHANNEL, MUTE_MEMBERS and MOVE_MEMBERS
+live.setTopic("Weekly Q&A: Plugin development");
+live.end();
+
+stage.getStageInstance();      // null while the stage isn't live
+stage.getSpeakers();
+stage.getAudience();
+stage.getRequestsToSpeak();    // raised hands, earliest first
+stage.approveSpeaker(member);  // approves a raised hand, or invites the member to speak (MUTE_MEMBERS)
+stage.moveToAudience(member);  // or declines a raised hand
+```
+
+To play audio on a stage, the bot joins it and becomes a speaker:
+
+```java
+VoiceConnection connection = stage.join();
+stage.requestToSpeak();        // with MUTE_MEMBERS the bot speaks right away, otherwise it raises its hand
+connection.play(source);
+stage.cancelRequestToSpeak();  // back to the audience
+```
+
+`StageStartedEvent`, `StageEndedEvent` and `StageTopicChangedEvent` tell you about stages started, ended or changed by anyone.
+
+## Server Settings
+
+The server owner changes `server.properties` while the bot is running with the `settings` console command. Plugins can read
+every setting, but not change them:
+
+```java
+ServerSettings settings = Comitas.getSettings();
+String activity = settings.getString(ServerSettings.BOT_ACTIVITY_NAME);
+boolean cacheEnabled = settings.getBoolean(ServerSettings.MESSAGE_CACHE, false);
+double retention = settings.getNumber(ServerSettings.MESSAGE_CACHE_RETENTION_DAYS, 7);
+Map<String, String> all = settings.getAll();
+```
+
+`ServerSettings` has constants for the keys plugins most likely need. React to changes with `SettingChangedEvent`:
+
+```java
+@EventHandler
+public void onSettingChanged(@NotNull SettingChangedEvent event) {
+    if (event.getKey().equals(ServerSettings.BOT_ACTIVITY_NAME))
+        getLogger().info("Activity changed from {} to {}", event.getOldValue(), event.getNewValue());
+}
+```
+
+Setting the bot's activity or status with `Bot#setActivity` / `Bot#setOnlineStatus` overrides the configured presence until
+the owner changes the setting again.
+
+## Message Cache
+
+Discord doesn't tell bots what an edited or deleted message said before. If the server owner enables the message cache
+(`message-cache=true`, it's off by default), ComitasBotJ stores every message it sees, and every version of it, in a local
+database for `message-cache-retention-days` (default 7):
+
+```java
+@EventHandler
+public void onEdit(@NotNull MessageEditedEvent event) {
+    CachedMessage before = event.getPreviousVersion();  // null if the cache is off or didn't see the message
+    if (before != null)
+        getLogger().info("{} changed '{}' to '{}'", event.getAuthor(), before.getRawContent(), event.getRawContent());
+}
+
+@EventHandler
+public void onDelete(@NotNull MessageDeletedEvent event) {
+    CachedMessage deleted = event.getCachedMessage();
+    if (deleted != null)
+        getLogger().info("Deleted: {}", deleted.getRawContent());
+}
+```
+
+`Comitas.getMessageCache()` looks messages up directly: `getMessage(id)` returns the latest version, `getVersions(id)` all of
+them (the original first), `isEnabled()` tells if the cache is on. A `CachedMessage` has the content (`getRawContent()`,
+`getContent()`), the ids of the channel, guild (0 for direct messages) and author (`getAuthor()` resolves them),
+`getCreatedAt()`, `getEditedAt()` (null for the original) and `getDeletedAt()`. Messages sent before the cache was enabled
+aren't known, their first edit starts the history. Plugins can't rely on the cache being enabled, treat a `null` as "unknown".
 
 ## Console Commands
 
@@ -863,6 +1211,7 @@ permission.file_storage.reason=Caches downloaded radar images
 | `libraries`           | `LIBRARIES`           | Bundled library jars, sandboxed like your code, see [Libraries](#libraries)                           |
 | `risky_libraries`     | `RISKY_LIBRARIES`     | Unsandboxed libraries like database drivers, and JDBC, see [Risky Libraries](#risky-libraries)        |
 | `java_applications`   | `JAVA_APPLICATIONS`   | Running jars of your file system, see [Java Applications](#java-applications)                         |
+| `voice_recording`     | `VOICE_RECORDING`     | Recording members in voice channels, see [Recording](#recording)                                      |
 
 Mark a permission as `required`, if your plugin can't work without it, it is then only loaded if the permission was
 granted. Check optional ones with `hasPermission(PluginPermission.FILE_STORAGE)` and degrade gracefully, the owner may

@@ -3,12 +3,15 @@ package cloud.thehsi.ComitasBotJ.Bot;
 import ch.qos.logback.classic.LoggerContext;
 import cloud.thehsi.ComitasBotJ.API.Bot.Bot;
 import cloud.thehsi.ComitasBotJ.API.Bot.InternalComitasImpl;
+import cloud.thehsi.ComitasBotJ.API.Bot.ServerSettings;
 import cloud.thehsi.ComitasBotJ.API.Bot.UtilityBackend;
 import cloud.thehsi.ComitasBotJ.API.Console.ConsoleCommandRegistry;
 import cloud.thehsi.ComitasBotJ.API.Discord.Commands.CommandRegistry;
+import cloud.thehsi.ComitasBotJ.API.Discord.Message.Cache.MessageCache;
 import cloud.thehsi.ComitasBotJ.API.Plugin.PluginManager;
 import cloud.thehsi.ComitasBotJ.API.Scheduler.Scheduler;
 import cloud.thehsi.ComitasBotJ.App.DebugLogging;
+import cloud.thehsi.ComitasBotJ.Configuration.RuntimeSettings;
 import cloud.thehsi.ComitasBotJ.Configuration.Secrets;
 import cloud.thehsi.ComitasBotJ.Console.ConsolePrompt;
 import cloud.thehsi.ComitasBotJ.Console.InternalConsoleCommandRegistry;
@@ -16,6 +19,8 @@ import cloud.thehsi.ComitasBotJ.Console.TuiAppender;
 import cloud.thehsi.ComitasBotJ.Discord.Commands.InternalCommandRegistry;
 import cloud.thehsi.ComitasBotJ.Discord.DiscordAPI;
 import cloud.thehsi.ComitasBotJ.Discord.InstanceLock;
+import cloud.thehsi.ComitasBotJ.Discord.Message.Cache.InternalMessageCache;
+import cloud.thehsi.ComitasBotJ.Discord.Voice.VoiceManager;
 import cloud.thehsi.ComitasBotJ.Event.EventManager;
 import cloud.thehsi.ComitasBotJ.Main;
 import cloud.thehsi.ComitasBotJ.Plugin.InternalPluginManager;
@@ -61,6 +66,8 @@ public class InternalComitas implements InternalComitasImpl {
     final InternalPluginManager pluginManager;
     private @NotNull
     final InstanceLock instanceLock = new InstanceLock();
+    private @NotNull
+    final InternalServerSettings settings = new InternalServerSettings();
     private @Nullable InternalBot bot;
 
     /**
@@ -90,6 +97,7 @@ public class InternalComitas implements InternalComitasImpl {
     public InternalComitas(@NotNull InternalConsoleCommandRegistry consoleCommandRegistry, @NotNull ConsolePrompt consolePrompt) {
         this.consoleCommandRegistry = consoleCommandRegistry;
         this.consolePrompt = consolePrompt;
+        RuntimeSettings.setEventManager(eventManager);
         if (!Main.props().noCmd())
             pluginLoaderManager.security().setPrompter(new ConsolePermissionPrompter(consolePrompt));
         if (Main.props().nonInteractivePrompts()) {
@@ -115,6 +123,7 @@ public class InternalComitas implements InternalComitasImpl {
         Runtime.getRuntime().addShutdownHook(new Thread(this::onShutdown));
 
         String token = Secrets.requireBotToken();
+        InternalMessageCache.get().applySettings();
         loadPlugins();
         exitOnOutstandingRequests();
         connect(token);
@@ -213,6 +222,12 @@ public class InternalComitas implements InternalComitasImpl {
         DebugLogging.basic("Shutting down Event Listeners");
         eventManager.shutdown();
 
+        DebugLogging.basic("Closing voice connections");
+        VoiceManager.shutdown();
+
+        DebugLogging.basic("Closing the message cache");
+        InternalMessageCache.get().disable();
+
         instanceLock.release();
 
         DebugLogging.basic("Disconnecting from Discord");
@@ -258,6 +273,18 @@ public class InternalComitas implements InternalComitasImpl {
     public @NotNull Scheduler getScheduler() {
         DebugLogging.action();
         return scheduler;
+    }
+
+    @Override
+    public @NotNull ServerSettings getSettings() {
+        DebugLogging.action();
+        return settings;
+    }
+
+    @Override
+    public @NotNull MessageCache getMessageCache() {
+        DebugLogging.action();
+        return InternalMessageCache.get();
     }
 
     @Override

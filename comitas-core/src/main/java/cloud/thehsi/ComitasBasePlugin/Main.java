@@ -12,6 +12,7 @@ public class Main extends Plugin {
         new VersionConsoleCommand();
         new PluginsConsoleCommand();
         new PermissionsConsoleCommand();
+        new SettingsConsoleCommand();
         new StopConsoleCommand();
         new ReloadConsoleCommand();
         new InviteConsoleCommand();

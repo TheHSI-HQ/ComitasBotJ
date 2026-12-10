@@ -18,7 +18,11 @@ public class ChannelTypeResolver {
             case TEXT -> new InternalTextChannel((TextChannel) channel);
             case NEWS -> new InternalNewsChannel((NewsChannel) channel);
             case FORUM -> new InternalForumChannel((ForumChannel) channel);
-            case VOICE, STAGE -> new InternalVoiceChannel((net.dv8tion.jda.api.entities.channel.middleman.AudioChannel) channel);
+            case VOICE ->
+                    new InternalVoiceChannel((net.dv8tion.jda.api.entities.channel.middleman.AudioChannel) channel);
+            case STAGE ->
+                    new InternalStageChannel((net.dv8tion.jda.api.entities.channel.concrete.StageChannel) channel);
+            case CATEGORY -> new InternalCategory((net.dv8tion.jda.api.entities.channel.concrete.Category) channel);
             default -> null;
         };
 

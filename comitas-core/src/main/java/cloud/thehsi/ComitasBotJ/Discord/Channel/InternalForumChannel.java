@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
-public class InternalForumChannel extends InternalChannel implements ForumChannel {
+public class InternalForumChannel extends InternalChannel implements ForumChannel, CategorizableChannelSupport, TopicChannelSupport {
     @NotNull
     final net.dv8tion.jda.api.entities.channel.concrete.ForumChannel channel;
 
@@ -32,6 +32,11 @@ public class InternalForumChannel extends InternalChannel implements ForumChanne
         super(channel);
 
         this.channel = channel;
+    }
+
+    @Override
+    public @NotNull net.dv8tion.jda.api.entities.channel.middleman.GuildChannel manageableChannel() {
+        return channel;
     }
 
     @NotNull

@@ -2,6 +2,7 @@ package cloud.thehsi.ComitasBotJ.Event.Events;
 
 import cloud.thehsi.ComitasBotJ.API.Discord.Channel.MessageChannel;
 import cloud.thehsi.ComitasBotJ.API.Discord.Guild.Guild;
+import cloud.thehsi.ComitasBotJ.API.Discord.Message.Cache.CachedMessage;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.Components.Component;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.MessageData;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.MyMessage;
@@ -27,9 +28,12 @@ public class InternalMessageEditedEvent implements MessageEditedEvent {
     final Guild guild;
     private @Nullable
     final net.dv8tion.jda.api.entities.Member author;
+    private @Nullable
+    final CachedMessage previousVersion;
     private boolean delete = false;
 
-    public InternalMessageEditedEvent(@NotNull net.dv8tion.jda.api.events.message.MessageUpdateEvent event) {
+    public InternalMessageEditedEvent(@NotNull net.dv8tion.jda.api.events.message.MessageUpdateEvent event, @Nullable CachedMessage previousVersion) {
+        this.previousVersion = previousVersion;
         this.message = event.getMessage();
         this.iMessage = new InternalMessage(message, this::deleteMessage);
 
@@ -69,6 +73,12 @@ public class InternalMessageEditedEvent implements MessageEditedEvent {
     public @NotNull Component getContent() {
         DebugLogging.action();
         return iMessage.getContent();
+    }
+
+    @Override
+    public @Nullable CachedMessage getPreviousVersion() {
+        DebugLogging.action();
+        return previousVersion;
     }
 
     @Override

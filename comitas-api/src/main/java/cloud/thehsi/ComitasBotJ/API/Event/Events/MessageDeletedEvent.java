@@ -2,6 +2,8 @@ package cloud.thehsi.ComitasBotJ.API.Event.Events;
 
 import cloud.thehsi.ComitasBotJ.API.Discord.Channel.MessageChannel;
 import cloud.thehsi.ComitasBotJ.API.Discord.Guild.Guild;
+import cloud.thehsi.ComitasBotJ.API.Discord.Message.Cache.CachedMessage;
+import cloud.thehsi.ComitasBotJ.API.Discord.Message.Cache.MessageCache;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -32,4 +34,12 @@ public interface MessageDeletedEvent extends Event {
      */
     @Nullable
     Guild getGuild();
+
+    /**
+     * Get the deleted message (its latest version) from the {@link MessageCache}
+     *
+     * @return The deleted message, null if the message cache is disabled or didn't see the message
+     */
+    @Nullable
+    CachedMessage getCachedMessage();
 }

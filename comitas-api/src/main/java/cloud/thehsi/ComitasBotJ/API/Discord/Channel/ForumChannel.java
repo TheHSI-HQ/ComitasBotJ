@@ -1,6 +1,8 @@
 package cloud.thehsi.ComitasBotJ.API.Discord.Channel;
 
+import cloud.thehsi.ComitasBotJ.API.Discord.Channel.Attributes.ICategorizableChannel;
 import cloud.thehsi.ComitasBotJ.API.Discord.Channel.Attributes.IThreadContainer;
+import cloud.thehsi.ComitasBotJ.API.Discord.Channel.Attributes.ITopicChannel;
 import cloud.thehsi.ComitasBotJ.API.Discord.Channel.Forum.ForumTag;
 import cloud.thehsi.ComitasBotJ.API.Discord.Channel.Forum.ForumTagNameNotUniqueException;
 import cloud.thehsi.ComitasBotJ.API.Discord.Channel.Forum.ForumTagUsedOnIncorrectChannelException;
@@ -18,7 +20,7 @@ import java.util.List;
  * Represents a forum channel
  */
 @SuppressWarnings("unused")
-public interface ForumChannel extends Channel, GuildChannel, IThreadContainer {
+public interface ForumChannel extends Channel, GuildChannel, IThreadContainer, ICategorizableChannel, ITopicChannel {
 
     /**
      * Lists all registered tags of this channel

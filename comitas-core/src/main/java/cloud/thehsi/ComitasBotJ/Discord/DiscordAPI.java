@@ -3,6 +3,7 @@ package cloud.thehsi.ComitasBotJ.Discord;
 import ch.qos.logback.classic.Level;
 import cloud.thehsi.ComitasBotJ.App.DebugLogging;
 import cloud.thehsi.ComitasBotJ.Discord.Commands.InternalCommandRegistry;
+import cloud.thehsi.ComitasBotJ.Discord.Voice.VoiceEncryption;
 import cloud.thehsi.ComitasBotJ.Event.EventManager;
 import cloud.thehsi.ComitasBotJ.Main;
 import cloud.thehsi.ComitasBotJ.Plugin.InternalPluginManager;
@@ -108,6 +109,13 @@ public class DiscordAPI {
                         Main.props().quiet() ? Level.WARN : Level.INFO
         );
 
+        // Received voice packets, which DAVE can't decrypt (e.g. around key changes when someone joins or leaves), are
+        // dropped and logged as a warning each. They only happen while recording and don't affect the recording,
+        // so they are only shown with API debug logging
+        Level decryptLevel = DebugLogging.isAPIEnabled() ? Level.DEBUG : Level.ERROR;
+        ((ch.qos.logback.classic.Logger) LoggerFactory.getLogger("club.minnced.discord.jdave.DaveDecryptor")).setLevel(decryptLevel);
+        ((ch.qos.logback.classic.Logger) LoggerFactory.getLogger("net.dv8tion.jda.internal.audio.AudioPacket")).setLevel(decryptLevel);
+
         if (DebugLogging.isBasicEnabled()) debugLogger.debug("Connecting to Discord Bot");
         try {
             api = JDABuilder.createDefault(BOT_TOKEN)
@@ -119,6 +127,7 @@ public class DiscordAPI {
                     .enableCache(CacheFlag.ONLINE_STATUS, CacheFlag.ACTIVITY)
                     .setMemberCachePolicy(MemberCachePolicy.ALL)
                     .setChunkingFilter(ChunkingFilter.ALL)
+                    .setAudioModuleConfig(VoiceEncryption.audioModuleConfig())
                     .setEventPassthrough(true)
                     .addEventListeners(listeners)
                     .setEnableShutdownHook(false)
