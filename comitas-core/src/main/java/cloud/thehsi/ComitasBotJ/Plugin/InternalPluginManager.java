@@ -1,27 +1,30 @@
 package cloud.thehsi.ComitasBotJ.Plugin;
 
-import cloud.thehsi.ComitasBotJ.Configuration.DataPaths;
 import cloud.thehsi.ComitasBotJ.API.Event.Listener;
+import cloud.thehsi.ComitasBotJ.API.Plugin.*;
 import cloud.thehsi.ComitasBotJ.API.Plugin.Package;
 import cloud.thehsi.ComitasBotJ.API.Plugin.PersistentData.PersistentDataStorage;
-import cloud.thehsi.ComitasBotJ.API.Plugin.Plugin;
-import cloud.thehsi.ComitasBotJ.API.Plugin.PluginManager;
-import cloud.thehsi.ComitasBotJ.API.Plugin.PluginMount;
-import cloud.thehsi.ComitasBotJ.API.Plugin.PluginPermission;
-import cloud.thehsi.ComitasBotJ.Sandbox.PluginSandbox;
 import cloud.thehsi.ComitasBotJ.App.DebugLogging;
 import cloud.thehsi.ComitasBotJ.Bot.InternalComitas;
+import cloud.thehsi.ComitasBotJ.Configuration.DataPaths;
 import cloud.thehsi.ComitasBotJ.Console.ConsolePrompt;
 import cloud.thehsi.ComitasBotJ.Console.InternalConsoleCommandRegistry;
-import cloud.thehsi.ComitasBotJ.Discord.Message.Actions.ButtonCallbackManager;
+import cloud.thehsi.ComitasBotJ.Discord.BotPermissionSnapshot;
 import cloud.thehsi.ComitasBotJ.Discord.Commands.InternalCommandRegistry;
 import cloud.thehsi.ComitasBotJ.Discord.DiscordAPI;
+import cloud.thehsi.ComitasBotJ.Discord.Message.Actions.ButtonCallbackManager;
+import cloud.thehsi.ComitasBotJ.Discord.Message.Cache.InternalMessageCache;
+import cloud.thehsi.ComitasBotJ.Discord.Modal.ModalCallbackManager;
+import cloud.thehsi.ComitasBotJ.Discord.Voice.VoiceManager;
 import cloud.thehsi.ComitasBotJ.Event.EventManager;
 import cloud.thehsi.ComitasBotJ.Event.Events.InternalPackageSentEvent;
 import cloud.thehsi.ComitasBotJ.Main;
 import cloud.thehsi.ComitasBotJ.Plugin.PersistentData.InternalPersistentDataStorage;
 import cloud.thehsi.ComitasBotJ.Plugin.PersistentData.PersistentDataSerializer;
+import cloud.thehsi.ComitasBotJ.Sandbox.PluginSandbox;
+import cloud.thehsi.ComitasBotJ.Sandbox.SandboxPluginClassLoader;
 import cloud.thehsi.ComitasBotJ.Scheduler.InternalScheduler;
+import net.dv8tion.jda.api.JDA;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -33,11 +36,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 import java.util.concurrent.locks.ReentrantLock;
 
 public class InternalPluginManager implements PluginManager {
@@ -193,10 +192,11 @@ public class InternalPluginManager implements PluginManager {
                 .walk(frames -> frames
                         .map(StackWalker.StackFrame::getDeclaringClass)
                         .map(Class::getClassLoader)
+                        .filter(Objects::nonNull)
                         .map(pluginLoaderManager::getPlugin)
                         .filter(Objects::nonNull)
                         .findFirst()
-                        .orElse(pluginLoaderManager.getBasePlugin())
+                        .orElseGet(pluginLoaderManager::getBasePlugin)
                 );
         if (plugin == null)
             throw new RuntimeException("Plugin Query didn't find a plugin");
@@ -241,6 +241,28 @@ public class InternalPluginManager implements PluginManager {
     public @NotNull CompletableFuture<@Nullable Path> requestMount(@NotNull String name, @NotNull String reason, boolean readOnly) {
         DebugLogging.action(name, reason, readOnly);
         return pluginLoaderManager.security().requestMount(requireSandbox(), name, reason, readOnly);
+    }
+
+    @Override
+    public @NotNull CompletableFuture<@Nullable Path> requestMount(@NotNull String name, @NotNull String reason,
+                                                                   boolean readOnly, boolean mapped) {
+        DebugLogging.action(name, reason, readOnly, mapped);
+        return pluginLoaderManager.security().requestMount(requireSandbox(), name, reason, readOnly, mapped);
+    }
+
+    @Override
+    public @NotNull String getHostPath(@NotNull Path path) throws IOException {
+        DebugLogging.action(path);
+        return requireSandbox().hostPath(path);
+    }
+
+    @Override
+    public @NotNull JavaApplication loadJavaApplication(@NotNull Path jar, @Nullable String mainClass) throws IOException {
+        DebugLogging.action(jar, mainClass);
+        SandboxPluginClassLoader loader = pluginLoaderManager.getLoader(getPlugin());
+        if (loader == null)
+            throw new IllegalStateException("Only sandboxed plugins can load Java applications");
+        return loader.loadApplication(jar, mainClass);
     }
 
     @Override
@@ -293,8 +315,6 @@ public class InternalPluginManager implements PluginManager {
             } catch (RuntimeException e) {
                 throw new IOException("The data store " + dataFile + " is corrupt, fix or remove it", e);
             }
-            // An empty file contains no data
-            if (data == null) data = Map.of();
 
             if (DebugLogging.isBasicEnabled()) debugLogger.debug("Registering data store for {}.", pluginUUID);
             pluginDataStores.put(
@@ -413,6 +433,9 @@ public class InternalPluginManager implements PluginManager {
         scheduler.cancelAllExcept(basePlugin);
         if (DebugLogging.isBasicEnabled()) debugLogger.debug("Clearing all Button Callbacks");
         ButtonCallbackManager.unregisterAllExcept(basePlugin);
+        ModalCallbackManager.unregisterAllExcept(basePlugin);
+        if (DebugLogging.isBasicEnabled()) debugLogger.debug("Stopping plugin voice playbacks and recordings");
+        VoiceManager.unregisterAllExcept(basePlugin);
         if (DebugLogging.isBasicEnabled()) debugLogger.debug("Clearing all Events");
         eventManager.clearEventListeners();
     }
@@ -466,10 +489,139 @@ public class InternalPluginManager implements PluginManager {
         logger.info("Reloaded (Soft) in {}s", (System.currentTimeMillis() - reloadTime) / 1000d);
     }
 
+    // --- Single plugins, used by the plugins console command ---
+
+    @NotNull
+    PluginLoaderManager pluginLoaderManager() {
+        return pluginLoaderManager;
+    }
+
+    /**
+     * @return The jar names of the loaded plugins, which can be unloaded (not the base plugin)
+     */
+    @NotNull
+    public List<String> unloadableJarNames() {
+        return pluginLoaderManager.loadedPlugins().stream()
+                .filter(info -> !info.base())
+                .map(info -> info.metadata().jarName())
+                .toList();
+    }
+
+    /**
+     * @return The jar names of the plugins folder, which aren't loaded
+     */
+    @NotNull
+    public List<String> loadableJarNames() {
+        return pluginLoaderManager.notLoadedJars().stream()
+                .map(PluginLoaderManager.JarStatus::jarName)
+                .toList();
+    }
+
+    /**
+     * Unloads one plugin, it stays unloaded on reloads until it is loaded again.
+     *
+     * @param id The plugin's uuid, jar name or name
+     */
+    public void unloadPlugin(@NotNull String id) {
+        DebugLogging.action(id);
+        requireServerControl("unload plugins");
+        reload("unload", () -> runSinglePluginAction(() -> {
+            pluginLoaderManager.unloadPlugin(id, true, this::removeRegistrations);
+            pruneCommands();
+        }));
+    }
+
+    /**
+     * Loads one jar of the plugins folder and enables it, if the bot is connected.
+     *
+     * @param jarName The jar's file name, .jar is optional
+     */
+    public void loadPlugin(@NotNull String jarName) {
+        DebugLogging.action(jarName);
+        requireServerControl("load plugins");
+        reload("load", () -> runSinglePluginAction(() -> loadAndEnable(jarName)));
+    }
+
+    /**
+     * Unloads one plugin and loads its jar again, e.g. after it was replaced.
+     * The plugins depending on it are reloaded as well.
+     *
+     * @param id The plugin's uuid, jar name or name
+     */
+    public void reloadPlugin(@NotNull String id) {
+        DebugLogging.action(id);
+        requireServerControl("reload plugins");
+        reload("plugin", () -> runSinglePluginAction(() -> {
+            long reloadTime = System.currentTimeMillis();
+            List<Plugin.PluginMetadata> unloaded = pluginLoaderManager.unloadPlugin(id, false, this::removeRegistrations);
+            // The plugin itself was unloaded last, it's loaded first, then its dependents
+            Plugin.PluginMetadata loaded = loadAndEnable(unloaded.getLast().jarName());
+            if (loaded != null)
+                for (Plugin.PluginMetadata dependent : unloaded.subList(0, unloaded.size() - 1).reversed())
+                    // Loading a dependent also loads the dependents it depends on
+                    if (!pluginLoaderManager.isJarLoaded(dependent.jarName())) loadAndEnable(dependent.jarName());
+            // The plugin re-registered its commands in onEnable, drop the ones it doesn't register anymore
+            pruneCommands();
+            if (loaded != null)
+                logger.info("Reloaded {} in {}s", loaded.name(), (System.currentTimeMillis() - reloadTime) / 1000d);
+        }));
+    }
+
+    /**
+     * Wrong input (unknown plugin, ...) is logged without a stack trace.
+     */
+    private void runSinglePluginAction(@NotNull Runnable action) {
+        try {
+            action.run();
+        } catch (IllegalArgumentException e) {
+            logger.error(e.getMessage());
+        }
+    }
+
+    @Nullable
+    private Plugin.PluginMetadata loadAndEnable(@NotNull String jarName) {
+        Plugin.PluginMetadata loaded = pluginLoaderManager.loadPlugin(jarName);
+        if (loaded == null) {
+            String reason = pluginLoaderManager.failureReason(jarName);
+            logger.error("Plugin {} wasn't loaded{}", jarName, reason == null ? "" : ": " + reason);
+            return null;
+        }
+        // Before the bot is connected, plugins are enabled once it is
+        if (DiscordAPI.nullableApi() != null) enablePlugins();
+        return loaded;
+    }
+
+    private void pruneCommands() {
+        if (DiscordAPI.nullableApi() != null) commandRegistry.pruneUnusedCommands();
+    }
+
+    /**
+     * Removes everything a single plugin registered.
+     */
+    private void removeRegistrations(@NotNull Plugin plugin, @NotNull ClassLoader loader) {
+        commandRegistry.clearHandlers(loader);
+        consoleCommandRegistry.unregisterAll(plugin);
+        scheduler.cancelAll(plugin);
+        ButtonCallbackManager.unregisterAll(plugin);
+        ModalCallbackManager.unregisterAll(plugin);
+        VoiceManager.unregisterAll(plugin);
+        eventManager.unregisterListeners(plugin);
+    }
+
     /**
      * Enables all loaded plugins, called once the bot is connected.
      */
     public void enablePlugins() {
+        JDA jda = DiscordAPI.nullableApi();
+        if (jda != null) {
+            // The bot's permissions are only known once it is connected, so the declared ones are checked here
+            if (DebugLogging.isBasicEnabled()) debugLogger.debug("Checking the Discord permissions of plugins");
+            pluginLoaderManager.refuseUnsatisfiedPlugins(BotPermissionSnapshot.capture(jda),
+                    permissions -> jda.getInviteUrl(net.dv8tion.jda.api.Permission.getPermissions(
+                            cloud.thehsi.ComitasBotJ.API.Discord.Permission.asLong(permissions))),
+                    this::removeRegistrations);
+        }
+
         if (DebugLogging.isBasicEnabled()) debugLogger.debug("Enabling Plugins");
         pluginLoaderManager.enablePlugins();
     }
@@ -499,6 +651,8 @@ public class InternalPluginManager implements PluginManager {
             logger.warn("Error during config reload: ", e);
             logger.warn("Old config will be preserved");
         }
+        // The presence is applied once the bot is connected again
+        InternalMessageCache.get().applySettings();
 
 
         if (DebugLogging.isBasicEnabled())//noinspection LoggingSimilarMessage

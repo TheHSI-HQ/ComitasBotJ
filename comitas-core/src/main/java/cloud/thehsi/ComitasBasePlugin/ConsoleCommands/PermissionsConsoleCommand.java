@@ -3,6 +3,8 @@ package cloud.thehsi.ComitasBasePlugin.ConsoleCommands;
 import cloud.thehsi.ComitasBotJ.API.Bot.Comitas;
 import cloud.thehsi.ComitasBotJ.API.Console.ConsoleColor;
 import cloud.thehsi.ComitasBotJ.API.Console.ConsoleCommandExecutor;
+import cloud.thehsi.ComitasBotJ.API.Console.ConsoleCommandRegistry;
+import cloud.thehsi.ComitasBotJ.API.Console.ConsoleCommandTabCompleter;
 import cloud.thehsi.ComitasBotJ.API.Plugin.Plugin;
 import cloud.thehsi.ComitasBotJ.API.Plugin.PluginPermission;
 import cloud.thehsi.ComitasBotJ.Configuration.DataPaths;
@@ -13,11 +15,13 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-public class PermissionsConsoleCommand extends ConsoleCommandExecutor {
+public class PermissionsConsoleCommand extends ConsoleCommandExecutor implements ConsoleCommandTabCompleter {
     private static final String SUFFIX = ".security.properties";
 
     public PermissionsConsoleCommand() {
@@ -29,7 +33,8 @@ public class PermissionsConsoleCommand extends ConsoleCommandExecutor {
     }
 
     @Override
-    public void execute(@NotNull String[] args) {
+    public void execute(@NotNull String @NotNull [] args, @NotNull String alias,
+                        @NotNull ConsoleCommandRegistry.ConsoleCommand consoleCommand) {
         if (args.length == 0) {
             listKnownPlugins();
             return;
@@ -96,11 +101,18 @@ public class PermissionsConsoleCommand extends ConsoleCommandExecutor {
                     permission.getKey(), state, ConsoleColor.RESET);
         }
 
+        getConsoleLogger().info("Discord permissions:");
+        if (settings.discordPermissions().isEmpty())
+            getConsoleLogger().info("  not limited, unless the plugin declares discord-permissions");
+        settings.discordPermissions().forEach((permission, granted) -> getConsoleLogger().info("  {}{}: {}{}",
+                ConsoleColor.WHITE, permission.name().toLowerCase(Locale.ROOT),
+                granted ? ConsoleColor.BRIGHT_GREEN + "granted" : ConsoleColor.BRIGHT_RED + "denied", ConsoleColor.RESET));
+
         getConsoleLogger().info("Mount points:");
         if (settings.mounts().isEmpty()) getConsoleLogger().info("  none");
         for (PluginSecurity.ConfiguredMount mount : settings.mounts()) {
             getConsoleLogger().info("  /mnt/{} -> {}{}{}", mount.name(), mount.directory(),
-                    mount.readOnly() ? " (read-only)" : "",
+                    (mount.mapped() ? " (mapped, shared)" : "") + (mount.readOnly() ? " (read-only)" : ""),
                     mount.problem() == null ? "" : ConsoleColor.BRIGHT_RED + " - unavailable: " + mount.problem() + ConsoleColor.RESET);
         }
         if (!settings.deniedMounts().isEmpty())
@@ -137,6 +149,37 @@ public class PermissionsConsoleCommand extends ConsoleCommandExecutor {
             }
             getConsoleLogger().info("  {} {}", uuid, metadata == null ? ConsoleColor.BRIGHT_BLACK + "(not loaded)" + ConsoleColor.RESET
                     : ConsoleColor.WHITE + metadata.name() + " " + metadata.version() + ConsoleColor.RESET);
+        }
+    }
+
+    /**
+     * Suggests the uuids of plugins with security settings and the names of loaded plugins.
+     */
+    @Override
+    public @NotNull String[] complete(@NotNull String @NotNull [] args, @NotNull String alias,
+                                      @NotNull ConsoleCommandRegistry.ConsoleCommand consoleCommand) {
+        if (args.length != 1) return new String[0];
+
+        List<String> suggestions = new ArrayList<>();
+        for (Path file : securityFiles()) {
+            String name = file.getFileName().toString();
+            suggestions.add(name.substring(0, name.length() - SUFFIX.length()));
+        }
+        for (Plugin.PluginMetadata metadata : Comitas.getPluginManager().getAllPluginMetadata())
+            suggestions.add(metadata.name());
+        return suggestions.toArray(String[]::new);
+    }
+
+    /**
+     * @return The security files of all plugins, sorted
+     */
+    @NotNull
+    private static List<Path> securityFiles() {
+        if (!Files.isDirectory(DataPaths.SECURITY)) return List.of();
+        try (Stream<Path> paths = Files.list(DataPaths.SECURITY)) {
+            return paths.filter(path -> path.getFileName().toString().endsWith(SUFFIX)).sorted().toList();
+        } catch (IOException e) {
+            return List.of();
         }
     }
 }

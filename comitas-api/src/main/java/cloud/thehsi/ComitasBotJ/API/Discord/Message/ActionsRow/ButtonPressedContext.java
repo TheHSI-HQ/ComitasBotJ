@@ -1,15 +1,15 @@
 package cloud.thehsi.ComitasBotJ.API.Discord.Message.ActionsRow;
 
 import cloud.thehsi.ComitasBotJ.API.Discord.Channel.MessageChannel;
-import cloud.thehsi.ComitasBotJ.API.Discord.Interaction.RepliableInteraction;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.MyMessage;
+import cloud.thehsi.ComitasBotJ.API.Discord.Modal.ModalCapableInteraction;
 import org.jetbrains.annotations.NotNull;
 
 /**
  * Provides interaction context for a button press, which can be replied to
  */
 @SuppressWarnings("unused")
-public interface ButtonPressedContext extends RepliableInteraction {
+public interface ButtonPressedContext extends ModalCapableInteraction {
     /**
      * Get the channel in which the button was pressed in
      *

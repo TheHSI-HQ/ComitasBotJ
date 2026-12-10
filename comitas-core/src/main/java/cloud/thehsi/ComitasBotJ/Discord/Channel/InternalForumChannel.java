@@ -14,6 +14,7 @@ import cloud.thehsi.ComitasBotJ.App.DebugLogging;
 import cloud.thehsi.ComitasBotJ.Discord.Channel.Forum.InternalForumTag;
 import cloud.thehsi.ComitasBotJ.Discord.Guild.InternalGuild;
 import cloud.thehsi.ComitasBotJ.Discord.Message.MessageDataParser;
+import cloud.thehsi.ComitasBotJ.Sandbox.PluginDiscordPermissions;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -23,7 +24,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
-public class InternalForumChannel extends InternalChannel implements ForumChannel {
+public class InternalForumChannel extends InternalChannel implements ForumChannel, CategorizableChannelSupport, TopicChannelSupport {
     @NotNull
     final net.dv8tion.jda.api.entities.channel.concrete.ForumChannel channel;
 
@@ -31,6 +32,11 @@ public class InternalForumChannel extends InternalChannel implements ForumChanne
         super(channel);
 
         this.channel = channel;
+    }
+
+    @Override
+    public @NotNull net.dv8tion.jda.api.entities.channel.middleman.GuildChannel manageableChannel() {
+        return channel;
     }
 
     @NotNull
@@ -154,6 +160,7 @@ public class InternalForumChannel extends InternalChannel implements ForumChanne
     @Override
     public @NotNull ForumPost createForumPost(@NotNull String title, @NotNull MessageData messageData) {
         DebugLogging.action(title, messageData);
+        PluginDiscordPermissions.requireForContent(messageData);
         AtomicReference<InternalForumPost> result = new AtomicReference<>();
         MessageDataParser.send(messageData, data -> {
             result.set(

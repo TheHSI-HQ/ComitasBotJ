@@ -9,7 +9,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 
-public class InternalTextChannel extends InternalMessageChannel implements TextChannel {
+public class InternalTextChannel extends InternalMessageChannel implements TextChannel, CategorizableChannelSupport, TopicChannelSupport {
     @NotNull
     final net.dv8tion.jda.api.entities.channel.concrete.TextChannel channel;
 
@@ -23,6 +23,23 @@ public class InternalTextChannel extends InternalMessageChannel implements TextC
     @Override
     public net.dv8tion.jda.api.entities.channel.concrete.TextChannel channel() {
         return channel;
+    }
+
+    @Override
+    public @NotNull net.dv8tion.jda.api.entities.channel.middleman.GuildChannel manageableChannel() {
+        return channel;
+    }
+
+    @Override
+    public int getSlowmode() {
+        DebugLogging.action();
+        return channel.getSlowmode();
+    }
+
+    @Override
+    public void setSlowmode(int seconds) {
+        DebugLogging.action(seconds);
+        channel.getManager().setSlowmode(seconds).complete();
     }
 
     @Override

@@ -2,6 +2,7 @@ package cloud.thehsi.ComitasBotJ.API.Bot;
 
 import cloud.thehsi.ComitasBotJ.API.Console.ConsoleCommandRegistry;
 import cloud.thehsi.ComitasBotJ.API.Discord.Commands.CommandRegistry;
+import cloud.thehsi.ComitasBotJ.API.Discord.Message.Cache.MessageCache;
 import cloud.thehsi.ComitasBotJ.API.Plugin.PluginManager;
 import cloud.thehsi.ComitasBotJ.API.Scheduler.Scheduler;
 import org.jetbrains.annotations.ApiStatus;
@@ -56,6 +57,22 @@ public interface InternalComitasImpl {
      */
     @ApiStatus.Internal
     @NotNull Scheduler getScheduler();
+
+    /**
+     * @return The Server Settings
+     * @hidden
+     * @see Comitas
+     */
+    @ApiStatus.Internal
+    @NotNull ServerSettings getSettings();
+
+    /**
+     * @return The Message Cache
+     * @hidden
+     * @see Comitas
+     */
+    @ApiStatus.Internal
+    @NotNull MessageCache getMessageCache();
 
     /**
      * @return The Utility Backend

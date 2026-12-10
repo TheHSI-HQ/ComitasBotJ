@@ -1,5 +1,6 @@
 package cloud.thehsi.ComitasBotJ.Sandbox;
 
+import cloud.thehsi.ComitasBotJ.Compatibility.Change;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -20,24 +21,26 @@ import java.util.Set;
  * serialization, native code, processes, JMX or the file system.
  */
 final class SandboxPolicy {
-    enum Access {ALLOW, DENY, NETWORK}
-
+    private static final String SHIM_PACKAGE_BINARY = Change.SHIM_PACKAGE.replace('/', '.');
     /**
      * Class name prefixes, which are never loaded from a plugin jar.
      */
-    private static final List<String> RESERVED_PREFIXES = List.of(
+    private @NotNull
+    static final List<String> RESERVED_PREFIXES = List.of(
             "java/", "javax/", "jdk/", "sun/", "com/sun/",
             "cloud/thehsi/ComitasBotJ/", "cloud/thehsi/ComitasBasePlugin/",
             "net/dv8tion/", "org/slf4j/", "org/jetbrains/annotations/"
     );
-
     /**
      * Keys ending in '/' are packages (including sub packages), all others classes (including nested classes).
      * The most specific rule wins.
      */
-    private static final Map<String, Access> CLASS_RULES = new HashMap<>();
-    private static final Map<String, MemberRule> MEMBER_RULES = new HashMap<>();
-    private static final Set<String> ALLOWED_BOOTSTRAPS = Set.of(
+    private @NotNull
+    static final Map<String, Access> CLASS_RULES = new HashMap<>();
+    private @NotNull
+    static final Map<String, MemberRule> MEMBER_RULES = new HashMap<>();
+    private @NotNull
+    static final Set<String> ALLOWED_BOOTSTRAPS = Set.of(
             "java/lang/invoke/LambdaMetafactory.metafactory",
             "java/lang/invoke/LambdaMetafactory.altMetafactory",
             "java/lang/invoke/StringConcatFactory.makeConcatWithConstants",
@@ -134,7 +137,7 @@ final class SandboxPolicy {
         // --- misc pure libraries ---
         allow("java/math/", "java/text/", "java/time/", "javax/crypto/");
         deny("java/text/spi/", "java/time/zone/ZoneRulesProvider");
-        // java.security is allow listed: parts of it open URIs (DomainLoadStoreParameter / DKS key stores),
+        // java.security is allowed listed: parts of it open URIs (DomainLoadStoreParameter / DKS key stores),
         // LDAP connections (CertStore) or fetch OCSP / CRL data (CertPathValidator), all without the NETWORK permission
         allow("java/security/MessageDigest", "java/security/DigestInputStream", "java/security/DigestOutputStream",
                 "java/security/SecureRandom", "java/security/SecureRandomParameters", "java/security/DrbgParameters",
@@ -167,7 +170,9 @@ final class SandboxPolicy {
         denyMembers("java/awt/color/ICC_Profile", "getInstance(Ljava/lang/String;", "write(Ljava/lang/String;");
 
         // --- networking, needs the NETWORK permission ---
-        network("java/net/", "java/net/http/", "javax/net/", "java/sql/", "javax/sql/");
+        network("java/net/", "java/net/http/", "javax/net/");
+        // Remote databases need the network, local ones (SQLite & co.) a driver loaded as library
+        jdbc("java/sql/", "javax/sql/");
         allow("java/net/URI", "java/net/URISyntaxException", "java/net/URLEncoder", "java/net/URLDecoder",
                 "java/net/IDN", "java/net/MalformedURLException");
         deny("java/net/URLClassLoader", "java/net/URLStreamHandler", "java/net/URLStreamHandlerFactory",
@@ -191,6 +196,10 @@ final class SandboxPolicy {
         denyMembers("java/net/DatagramSocket", "setDatagramSocketImplFactory");
         denyMembers("javax/net/ssl/SSLContext", "setDefault");
         denyMembers("javax/net/ssl/HttpsURLConnection", "setDefaultSSLSocketFactory", "setDefaultHostnameVerifier");
+        // The JDK's HTTP server (jdk.httpserver), it only listens with the network permission.
+        // SimpleFileServer serves host directories, providers are JVM wide.
+        network("com/sun/net/httpserver/");
+        deny("com/sun/net/httpserver/SimpleFileServer", "com/sun/net/httpserver/spi/");
 
         // --- logging & annotations ---
         allow("org/jetbrains/annotations/", "org/slf4j/Logger", "org/slf4j/Marker", "org/slf4j/MarkerFactory",
@@ -201,31 +210,43 @@ final class SandboxPolicy {
         allow("cloud/thehsi/ComitasBotJ/API/");
         deny("cloud/thehsi/ComitasBotJ/API/Bot/InternalComitasImpl", "cloud/thehsi/ComitasBotJ/API/Bot/UtilityBackend");
         denyMembers("cloud/thehsi/ComitasBotJ/API/Bot/Comitas", "getUtilityBackend", "init");
-        // Would allow running other plugins' (and the base plugin's) console commands
+        // Would allow running other plugins' (and the base plugin's) console commands and tab completers
         denyMembers("cloud/thehsi/ComitasBotJ/API/Console/ConsoleCommandRegistry$ConsoleCommand",
-                "plugin", "consoleCommandExecutor");
+                "plugin", "consoleCommandExecutor", "consoleCommandTabCompleter");
+
+        // --- Compatibility layer: calls of old plugins are redirected to these shims, which only use the API ---
+        allow(Change.SHIM_PACKAGE);
     }
+
+    /**
+     * {@code NETWORK} needs the network permission, {@code JDBC} the network or risky_libraries permission.
+     */
+    enum Access {ALLOW, DENY, NETWORK, JDBC}
 
     private SandboxPolicy() {
     }
 
-    private static void allow(String... keys) {
+    private static void allow(@NotNull String... keys) {
         for (String key : keys) CLASS_RULES.put(key, Access.ALLOW);
     }
 
-    private static void deny(String... keys) {
+    private static void deny(@NotNull String... keys) {
         for (String key : keys) CLASS_RULES.put(key, Access.DENY);
     }
 
-    private static void network(String... keys) {
+    private static void network(@NotNull String... keys) {
         for (String key : keys) CLASS_RULES.put(key, Access.NETWORK);
     }
 
-    private static void denyMembers(String owner, String... entries) {
+    private static void jdbc(@SuppressWarnings("SameParameterValue") @NotNull String... keys) {
+        for (String key : keys) CLASS_RULES.put(key, Access.JDBC);
+    }
+
+    private static void denyMembers(@NotNull String owner, @NotNull String... entries) {
         MEMBER_RULES.put(owner, new MemberRule(false, Set.of(entries)));
     }
 
-    private static void allowOnly(String owner, String... entries) {
+    private static void allowOnly(@NotNull String owner, @NotNull String... entries) {
         MEMBER_RULES.put(owner, new MemberRule(true, Set.of(entries)));
     }
 
@@ -241,6 +262,7 @@ final class SandboxPolicy {
      */
     static boolean isExposedHostClass(@NotNull String binaryName) {
         return binaryName.startsWith("cloud.thehsi.ComitasBotJ.API.")
+                || binaryName.startsWith(SHIM_PACKAGE_BINARY)
                 || binaryName.startsWith("org.slf4j.")
                 || binaryName.startsWith("org.jetbrains.annotations.")
                 || binaryName.equals(SandboxRuntime.class.getName());
@@ -292,7 +314,7 @@ final class SandboxPolicy {
      * Denied classes, whose public members may still be used through an allowed subclass.
      * E.g. {@code FileChannel#close()} is declared in {@code AbstractInterruptibleChannel}.
      */
-    private static final Set<String> INHERITABLE = Set.of(
+    private @NotNull static final Set<String> INHERITABLE = Set.of(
             "java/nio/channels/spi/AbstractInterruptibleChannel",
             "java/nio/channels/spi/AbstractSelectableChannel",
             "java/nio/channels/spi/AbstractSelector"

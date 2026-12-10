@@ -16,7 +16,9 @@
     <version>${comitas.version}</version>
 
     <properties>
-        <maven.compiler.release>21</maven.compiler.release>
+        <!-- The server needs Java 25 (JDAVE, the voice encryption, uses the FFM API), plugins still target the Java 21 API -->
+        <maven.compiler.release>25</maven.compiler.release>
+        <jdave.version>0.1.8</jdave.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -34,7 +36,7 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.14.0</version>
                 <configuration>
-                    <release>21</release>
+                    <release>25</release>
                 </configuration>
             </plugin>
 
@@ -79,6 +81,32 @@
                                         <include>**</include>
                                     </includes>
                                 </filter>
+                                <!-- Shims are only referenced by rewritten plugin code, minimizeJar would drop them -->
+                                <filter>
+                                    <artifact>cloud.thehsi.ComitasBotJ:comitas-compatibility</artifact>
+                                    <includes>
+                                        <include>**</include>
+                                    </includes>
+                                </filter>
+                                <!-- Native libraries and drivers, loaded by name at runtime -->
+                                <filter>
+                                    <artifact>club.minnced:*</artifact>
+                                    <includes>
+                                        <include>**</include>
+                                    </includes>
+                                </filter>
+                                <filter>
+                                    <artifact>org.xerial:sqlite-jdbc</artifact>
+                                    <includes>
+                                        <include>**</include>
+                                    </includes>
+                                </filter>
+                                <filter>
+                                    <artifact>ch.qos.logback:*</artifact>
+                                    <includes>
+                                        <include>**</include>
+                                    </includes>
+                                </filter>
                                 <filter>
                                     <artifact>*:*</artifact>
                                     <excludes>
@@ -93,6 +121,10 @@
                                 <transformer implementation=
                                                      "org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <mainClass>cloud.thehsi.ComitasBotJ.Main</mainClass>
+                                    <manifestEntries>
+                                        <!-- JDAVE, opus and SQLite load native code, without this Java warns on every start -->
+                                        <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+                                    </manifestEntries>
                                 </transformer>
                             </transformers>
                         </configuration>
@@ -110,6 +142,12 @@
         </dependency>
 
         <dependency>
+            <groupId>cloud.thehsi.ComitasBotJ</groupId>
+            <artifactId>comitas-compatibility</artifactId>
+            <version>${comitas.version}</version>
+        </dependency>
+
+        <dependency>
             <groupId>org.jline</groupId>
             <artifactId>jline</artifactId>
             <version>4.4.8</version>
@@ -121,10 +159,48 @@
             <version>6.7.0</version>
         </dependency>
 
+        <!-- DAVE, the end-to-end encryption Discord requires for voice connections -->
+        <dependency>
+            <groupId>club.minnced</groupId>
+            <artifactId>jdave-api</artifactId>
+            <version>${jdave.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>club.minnced</groupId>
+            <artifactId>jdave-native-linux-x86-64</artifactId>
+            <version>${jdave.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>club.minnced</groupId>
+            <artifactId>jdave-native-linux-aarch64</artifactId>
+            <version>${jdave.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>club.minnced</groupId>
+            <artifactId>jdave-native-win-x86-64</artifactId>
+            <version>${jdave.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>club.minnced</groupId>
+            <artifactId>jdave-native-darwin</artifactId>
+            <version>${jdave.version}</version>
+        </dependency>
+
+        <!-- The opt-in message cache -->
+        <dependency>
+            <groupId>org.xerial</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+            <version>3.50.3.0</version>
+        </dependency>
+
         <dependency>
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-classic</artifactId>
-            <version>1.6.3</version>
+            <version>1.6.6</version>
         </dependency>
 
         <dependency>
@@ -147,19 +223,19 @@
         <dependency>
             <groupId>org.ow2.asm</groupId>
             <artifactId>asm</artifactId>
-            <version>9.9.1</version>
+            <version>9.11.1</version>
         </dependency>
 
         <dependency>
             <groupId>org.ow2.asm</groupId>
             <artifactId>asm-tree</artifactId>
-            <version>9.9.1</version>
+            <version>9.11.1</version>
         </dependency>
 
         <dependency>
             <groupId>commons-codec</groupId>
             <artifactId>commons-codec</artifactId>
-            <version>1.16.0</version>
+            <version>1.23.0</version>
         </dependency>
 
         <!-- Override vulnerable dependencies -->
@@ -172,7 +248,7 @@
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
-            <version>2.22.3</version>
+            <version>2.22.4</version>
         </dependency>
 
 

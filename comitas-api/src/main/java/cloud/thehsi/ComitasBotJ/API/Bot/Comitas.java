@@ -2,6 +2,7 @@ package cloud.thehsi.ComitasBotJ.API.Bot;
 
 import cloud.thehsi.ComitasBotJ.API.Console.ConsoleCommandRegistry;
 import cloud.thehsi.ComitasBotJ.API.Discord.Commands.CommandRegistry;
+import cloud.thehsi.ComitasBotJ.API.Discord.Message.Cache.MessageCache;
 import cloud.thehsi.ComitasBotJ.API.Plugin.PluginManager;
 import cloud.thehsi.ComitasBotJ.API.Scheduler.Scheduler;
 import org.jetbrains.annotations.ApiStatus;
@@ -137,6 +138,34 @@ public class Comitas {
         if (INSTANCE.impl == null)
             throw new IllegalStateException("Intance not initialized");
         return Objects.requireNonNull(INSTANCE.impl).getScheduler();
+    }
+
+    /**
+     * Gets the {@link ServerSettings}.
+     * <p>
+     * The {@link ServerSettings} are the server owner's settings ({@code server.properties}), read only for plugins.
+     *
+     * @return The {@link ServerSettings} in use by {@link Comitas}
+     */
+    @NotNull
+    public static ServerSettings getSettings() {
+        if (INSTANCE.impl == null)
+            throw new IllegalStateException("Intance not initialized");
+        return Objects.requireNonNull(INSTANCE.impl).getSettings();
+    }
+
+    /**
+     * Gets the {@link MessageCache}.
+     * <p>
+     * The {@link MessageCache} keeps the content of edited and deleted messages, if the server owner enabled it.
+     *
+     * @return The {@link MessageCache} in use by {@link Comitas}
+     */
+    @NotNull
+    public static MessageCache getMessageCache() {
+        if (INSTANCE.impl == null)
+            throw new IllegalStateException("Intance not initialized");
+        return Objects.requireNonNull(INSTANCE.impl).getMessageCache();
     }
 
     /**

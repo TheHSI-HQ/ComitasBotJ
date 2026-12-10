@@ -9,6 +9,7 @@ import org.jetbrains.annotations.Unmodifiable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Properties;
@@ -93,6 +94,83 @@ public abstract class Plugin {
     @NotNull
     public CompletableFuture<@Nullable Path> requestMount(@NotNull String name, @NotNull String reason, boolean readOnly) {
         return Comitas.getPluginManager().requestMount(name, reason, readOnly);
+    }
+
+    /**
+     * Asks the server owner for a mount point, like {@link #requestMount(String, String, boolean)}.
+     * <p>
+     * A <b>mapped</b> mount point is a shared directory, which Comitas creates and manages ({@code data/mapped/<name>/}
+     * on the host), the server owner only decides whether to grant it, without choosing a directory.
+     * Every plugin granted a mapped mount point with the same name (case-insensitive) sees the same directory,
+     * so plugins can use it to exchange files:
+     * <pre>
+     * requestMount("shared-cache", "Shares rendered images with the gallery plugin", false, true)
+     *         .thenAccept(shared -> { if (shared != null) ... });
+     * </pre>
+     * Mapped mount points don't count towards the plugin's data quota.
+     *
+     * @param name     The name of the mount point (and its shared directory), only {@code A-Z a-z 0-9 _ -}
+     * @param reason   Why the plugin needs the directory, shown to the server owner
+     * @param readOnly If the plugin only needs to read from the directory
+     * @param mapped   If the mount point is a shared directory managed by Comitas, instead of one the server owner chooses
+     * @return A future completing with the root of the mount point, or null if it was denied
+     */
+    @NotNull
+    public CompletableFuture<@Nullable Path> requestMount(@NotNull String name, @NotNull String reason, boolean readOnly,
+                                                          boolean mapped) {
+        return Comitas.getPluginManager().requestMount(name, reason, readOnly, mapped);
+    }
+
+    /**
+     * Gets the location of a file of this plugin's file system on the host, to hand it to a library loaded with
+     * {@link PluginPermission#RISKY_LIBRARIES}, e.g. a database driver:
+     * <pre>
+     * DriverManager.getConnection("jdbc:sqlite:" + getHostPath(getDataFolder().resolve("data.db")));
+     * </pre>
+     * Risky libraries aren't sandboxed, so the path isn't restricted to what the plugin itself could do with it
+     * (read-only data folder or mount points, data quota).
+     *
+     * @param path A path of the plugin's file system
+     * @return The absolute path on the host, as a string. It can't be used with {@code Path.of} in the plugin itself.
+     * @throws SecurityException If the plugin wasn't granted {@link PluginPermission#RISKY_LIBRARIES}
+     * @throws IOException       If the path can't be mapped onto the host, e.g. it leaves the file system
+     */
+    @NotNull
+    public String getHostPath(@NotNull Path path) throws IOException {
+        return Comitas.getPluginManager().getHostPath(path);
+    }
+
+    /**
+     * Loads a jar of this plugin's file system as a {@link JavaApplication}, which runs inside this plugin's sandbox:
+     * <pre>
+     * try (JavaApplication tool = loadJavaApplication(getDataFolder().resolve("tools/converter.jar"))) {
+     *     int status = tool.run("--input", "/in.txt", "--output", "/out.txt");
+     * }
+     * </pre>
+     * The main class is read from the jar's manifest ({@code Main-Class}).
+     *
+     * @param jar A jar in this plugin's file system
+     * @return The loaded application
+     * @throws SecurityException If the plugin wasn't granted {@link PluginPermission#JAVA_APPLICATIONS}
+     * @throws IOException       If the jar can't be read
+     */
+    @NotNull
+    public JavaApplication loadJavaApplication(@NotNull Path jar) throws IOException {
+        return Comitas.getPluginManager().loadJavaApplication(jar, null);
+    }
+
+    /**
+     * Loads a jar of this plugin's file system as a {@link JavaApplication}, see {@link #loadJavaApplication(Path)}.
+     *
+     * @param jar       A jar in this plugin's file system
+     * @param mainClass The binary name of the class, whose {@code main} method is run, null for the manifest's {@code Main-Class}
+     * @return The loaded application
+     * @throws SecurityException If the plugin wasn't granted {@link PluginPermission#JAVA_APPLICATIONS}
+     * @throws IOException       If the jar can't be read
+     */
+    @NotNull
+    public JavaApplication loadJavaApplication(@NotNull Path jar, @Nullable String mainClass) throws IOException {
+        return Comitas.getPluginManager().loadJavaApplication(jar, mainClass);
     }
 
     /**

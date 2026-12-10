@@ -6,6 +6,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -88,6 +89,41 @@ public interface PluginManager {
     CompletableFuture<@Nullable Path> requestMount(@NotNull String name, @NotNull String reason, boolean readOnly);
 
     /**
+     * Asks the server owner for a new mount point, see {@link Plugin#requestMount(String, String, boolean, boolean)}.
+     *
+     * @param name     The name of the mount point, only {@code A-Z a-z 0-9 _ -}
+     * @param reason   Why the plugin needs the directory, shown to the server owner
+     * @param readOnly If the plugin only needs to read from the directory
+     * @param mapped   If the mount point is a shared directory managed by Comitas, instead of one the server owner chooses
+     * @return A future completing with the root of the mount point, or null if it was denied
+     */
+    @NotNull
+    CompletableFuture<@Nullable Path> requestMount(@NotNull String name, @NotNull String reason, boolean readOnly, boolean mapped);
+
+    /**
+     * Gets the host location of a path in the current plugin's file system, see {@link Plugin#getHostPath(Path)}.
+     *
+     * @param path A path of the plugin's file system, like {@code getDataFolder().resolve("data.db")}
+     * @return The absolute path on the host
+     * @throws SecurityException If the plugin wasn't granted {@link PluginPermission#RISKY_LIBRARIES}
+     * @throws IOException       If the path can't be mapped onto the host, e.g. it leaves the file system
+     */
+    @NotNull
+    String getHostPath(@NotNull Path path) throws IOException;
+
+    /**
+     * Loads a jar of the current plugin's file system as a {@link JavaApplication}, see {@link Plugin#loadJavaApplication(Path, String)}.
+     *
+     * @param jar       A jar in the plugin's file system
+     * @param mainClass The binary name of the class, whose {@code main} method is run, null for the manifest's {@code Main-Class}
+     * @return The loaded application
+     * @throws SecurityException If the plugin wasn't granted {@link PluginPermission#JAVA_APPLICATIONS}
+     * @throws IOException       If the jar can't be read
+     */
+    @NotNull
+    JavaApplication loadJavaApplication(@NotNull Path jar, @Nullable String mainClass) throws IOException;
+
+    /**
      * Checks if the current plugin was granted a {@link PluginPermission}.
      *
      * @param permission The permission to check
@@ -102,7 +138,7 @@ public interface PluginManager {
      * @return The Plugin's Metadata as a {@link cloud.thehsi.ComitasBotJ.API.Plugin.Plugin.PluginMetadata}
      */
     @Nullable
-    Plugin.PluginMetadata lookupPlugin(@NotNull Plugin plugin);
+    Plugin.@Nullable PluginMetadata lookupPlugin(@NotNull Plugin plugin);
 
     /**
      * Reloads all plugins, without reconnecting the bot.

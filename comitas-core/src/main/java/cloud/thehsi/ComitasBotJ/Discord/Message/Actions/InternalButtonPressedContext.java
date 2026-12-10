@@ -6,11 +6,13 @@ import cloud.thehsi.ComitasBotJ.API.Discord.Message.ActionsRow.ButtonPressedCont
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.Components.Component;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.MessageData;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.MyMessage;
+import cloud.thehsi.ComitasBotJ.API.Discord.Modal.Modal;
 import cloud.thehsi.ComitasBotJ.App.DebugLogging;
 import cloud.thehsi.ComitasBotJ.Discord.Channel.InternalMessageChannel;
 import cloud.thehsi.ComitasBotJ.Discord.InternalInteractionContext;
 import cloud.thehsi.ComitasBotJ.Discord.Message.InternalMyMessage;
 import cloud.thehsi.ComitasBotJ.Discord.Message.MessageDataParser;
+import cloud.thehsi.ComitasBotJ.Discord.Modal.ModalCallbackManager;
 import cloud.thehsi.ComitasBotJ.Main;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.interactions.components.buttons.ButtonInteraction;
@@ -59,6 +61,16 @@ public class InternalButtonPressedContext extends InternalInteractionContext imp
             return;
         used = true;
         interaction.deferReply().complete();
+    }
+
+    @Override
+    public void replyModal(@NotNull Modal modal) throws InteractionAlreadyUsedException {
+        DebugLogging.action(modal);
+        if (used)
+            throw new InteractionAlreadyUsedException("A modal has to be the first reply to an interaction");
+        net.dv8tion.jda.api.modals.Modal jdaModal = ModalCallbackManager.register(modal);
+        used = true;
+        interaction.replyModal(jdaModal).complete();
     }
 
     @Override

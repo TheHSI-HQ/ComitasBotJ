@@ -1,5 +1,6 @@
 package cloud.thehsi.ComitasBotJ.Sandbox;
 
+import cloud.thehsi.ComitasBotJ.Discord.DiscordExceptions;
 import cloud.thehsi.ComitasBotJ.Main;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -9,7 +10,10 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
-import java.lang.reflect.*;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.RecordComponent;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
@@ -42,6 +46,27 @@ public final class SandboxRuntime {
         return new SandboxViolationException(message);
     }
 
+    /**
+     * Called by the exception handler around every API call of a plugin, translates exceptions the plugin
+     * couldn't handle (like JDA's) into API exceptions.
+     *
+     * @return The exception to rethrow
+     */
+    @NotNull
+    public static Throwable apiException(@NotNull Throwable throwable) {
+        return DiscordExceptions.translate(throwable);
+    }
+
+    // --- System.exit in applications: ends the application, not the server ---
+
+    public static void exit(int status) {
+        throw new ApplicationExitError(status);
+    }
+
+    public static void exit(@Nullable Runtime runtime, int status) {
+        throw new ApplicationExitError(status);
+    }
+
     // --- Resources: only from the plugin's own jar ---
 
     @Nullable
@@ -67,13 +92,11 @@ public final class SandboxRuntime {
 
     // --- Console output: through the plugin's logger ---
 
-    @NotNull
-    public static PrintStream stdout(@NotNull Class<?> caller) {
+    public static @Nullable PrintStream stdout(@NotNull Class<?> caller) {
         return sandboxOf(caller).stdout();
     }
 
-    @NotNull
-    public static PrintStream stderr(@NotNull Class<?> caller) {
+    public static @Nullable PrintStream stderr(@NotNull Class<?> caller) {
         return sandboxOf(caller).stderr();
     }
 
@@ -81,6 +104,7 @@ public final class SandboxRuntime {
 
     @NotNull
     public static Path pathOf(@NotNull String first, @NotNull String[] more, @NotNull Class<?> caller) {
+        //noinspection resource
         return sandboxOf(caller).fileSystem().getPath(first, more);
     }
 
@@ -211,13 +235,13 @@ public final class SandboxRuntime {
         return target.getRecordComponents();
     }
 
-    public static Method getEnclosingMethod(Class<?> target, Class<?> caller) {
+    public static @Nullable Method getEnclosingMethod(Class<?> target, Class<?> caller) {
         requireOwn(target, caller);
         Method method = target.getEnclosingMethod();
         return method == null || isOwn(method.getDeclaringClass(), caller) ? method : null;
     }
 
-    public static Constructor<?> getEnclosingConstructor(Class<?> target, Class<?> caller) {
+    public static @Nullable Constructor<?> getEnclosingConstructor(Class<?> target, Class<?> caller) {
         requireOwn(target, caller);
         Constructor<?> constructor = target.getEnclosingConstructor();
         return constructor == null || isOwn(constructor.getDeclaringClass(), caller) ? constructor : null;

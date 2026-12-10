@@ -1,6 +1,5 @@
 package cloud.thehsi.ComitasBotJ;
 
-import cloud.thehsi.ComitasBotJ.Configuration.DataPaths;
 import cloud.thehsi.ComitasBotJ.API.Bot.Comitas;
 import cloud.thehsi.ComitasBotJ.API.Console.ConsoleColor;
 import cloud.thehsi.ComitasBotJ.API.Discord.Permission;
@@ -9,6 +8,7 @@ import cloud.thehsi.ComitasBotJ.App.FirstTimeStartup;
 import cloud.thehsi.ComitasBotJ.App.StartupWarnings;
 import cloud.thehsi.ComitasBotJ.App.VersionProvider;
 import cloud.thehsi.ComitasBotJ.Bot.InternalComitas;
+import cloud.thehsi.ComitasBotJ.Configuration.DataPaths;
 import cloud.thehsi.ComitasBotJ.Configuration.ServerConfig;
 import cloud.thehsi.ComitasBotJ.Configuration.StartupProperties;
 import cloud.thehsi.ComitasBotJ.Console.ConsolePrompt;
@@ -89,6 +89,13 @@ public class Main implements Runnable {
     private boolean allowConcurrentInstances;
 
     @CommandLine.Option(
+            names = {"-P", "--non-interactive-prompts"},
+            description = "Don't ask for plugin permissions and mount points on the console, list them in "
+                    + "outstanding-requests.txt instead. Exits after loading the plugins, while requests wait for an answer."
+    )
+    private boolean nonInteractivePrompts;
+
+    @CommandLine.Option(
             names = {"--skip-fts"},
             description = "Skip the first time startup screen."
     )
@@ -127,6 +134,14 @@ public class Main implements Runnable {
     public static ServerConfig.ParsedServerConfig conf() {
         if (conf == null)
             throw new IllegalStateException("ServerConfig not initialized");
+        return conf;
+    }
+
+    /**
+     * @return The server config, or null if it wasn't loaded yet (e.g. in tests)
+     */
+    @Nullable
+    public static ServerConfig.ParsedServerConfig confIfLoaded() {
         return conf;
     }
 
@@ -193,7 +208,7 @@ public class Main implements Runnable {
                 noCmd, ignoreApiTarget, safeMode,
                 strictSafeMode, quiet && !DebugLogging.isBasicEnabled(),
                 listPlugins, invitePermissions,
-                allowConcurrentInstances
+                allowConcurrentInstances, nonInteractivePrompts
         );
     }
 

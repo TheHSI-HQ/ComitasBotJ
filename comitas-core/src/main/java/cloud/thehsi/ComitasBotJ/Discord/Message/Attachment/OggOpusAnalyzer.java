@@ -28,6 +28,46 @@ public class OggOpusAnalyzer {
 
     @NotNull
     public static Result analyze(byte[] data) {
+        Stream stream = readStream(data);
+        List<byte[]> packets = stream.packets();
+        long lastGranule = stream.lastGranule();
+
+        int preSkip = ByteBuffer.wrap(packets.getFirst()).order(ByteOrder.LITTLE_ENDIAN).getShort(10) & 0xFFFF;
+        long samples = lastGranule - preSkip;
+
+        if (samples <= 0)
+            throw new IllegalArgumentException("Voice message does not contain any audio");
+
+        // Packet 0 is OpusHead, packet 1 is OpusTags, everything after is audio
+        List<Packet> audioPackets = audioPackets(stream).stream()
+                .map(e -> new Packet(e.length, packetDurationMs(e)))
+                .toList();
+
+        return new Result(
+                Duration.ofNanos(samples * 1_000_000_000L / OPUS_SAMPLE_RATE),
+                waveform(audioPackets)
+        );
+    }
+
+    /**
+     * @param data An Ogg Opus file
+     * @return The Opus packets of the first logical stream, without the OpusHead and OpusTags headers
+     * @throws IllegalArgumentException If the data isn't an Ogg Opus file
+     */
+    @NotNull
+    public static List<byte[]> audioPackets(byte[] data) {
+        return audioPackets(readStream(data));
+    }
+
+    @NotNull
+    private static List<byte[]> audioPackets(@NotNull Stream stream) {
+        return stream.packets().subList(2, stream.packets().size()).stream()
+                .filter(e -> e.length > 0)
+                .toList();
+    }
+
+    @NotNull
+    private static Stream readStream(byte[] data) {
         ByteBuffer buffer = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
 
         List<byte[]> packets = new ArrayList<>();
@@ -80,36 +120,16 @@ public class OggOpusAnalyzer {
             pageStart = bodyStart + bodyLength;
         }
 
-        if (packets.size() < 2 || !startsWith(packets.get(0), "OpusHead") || packets.get(0).length < 19)
+        if (packets.size() < 2 || !startsWith(packets.getFirst(), "OpusHead") || packets.getFirst().length < 19)
             throw new IllegalArgumentException("Voice message must be an Ogg Opus file (missing OpusHead)");
 
-        int preSkip = ByteBuffer.wrap(packets.get(0)).order(ByteOrder.LITTLE_ENDIAN).getShort(10) & 0xFFFF;
-        long samples = lastGranule - preSkip;
-
-        if (samples <= 0)
-            throw new IllegalArgumentException("Voice message does not contain any audio");
-
-        // Packet 0 is OpusHead, packet 1 is OpusTags, everything after is audio
-        List<Packet> audioPackets = packets.subList(2, packets.size()).stream()
-                .filter(e -> e.length > 0)
-                .map(e -> new Packet(e.length, packetDurationMs(e)))
-                .toList();
-
-        return new Result(
-                Duration.ofNanos(samples * 1_000_000_000L / OPUS_SAMPLE_RATE),
-                waveform(audioPackets)
-        );
-    }
-
-    private static boolean startsWith(byte[] packet, @NotNull String magic) {
-        return packet.length >= magic.length()
-                && magic.equals(new String(packet, 0, magic.length(), StandardCharsets.US_ASCII));
+        return new Stream(packets, lastGranule);
     }
 
     /**
      * Calculates the duration of an Opus packet from its TOC byte, see RFC 6716 section 3.1
      */
-    private static double packetDurationMs(byte[] packet) {
+    public static double packetDurationMs(byte[] packet) {
         int toc = packet[0] & 0xFF;
         int config = toc >> 3;
 
@@ -128,6 +148,14 @@ public class OggOpusAnalyzer {
         };
 
         return frameMs * Math.max(frameCount, 1);
+    }
+
+    private static boolean startsWith(byte[] packet, @SuppressWarnings("SameParameterValue") @NotNull String magic) {
+        return packet.length >= magic.length()
+                && magic.equals(new String(packet, 0, magic.length(), StandardCharsets.US_ASCII));
+    }
+
+    private record Stream(@NotNull List<byte[]> packets, long lastGranule) {
     }
 
     private static byte[] waveform(@NotNull List<Packet> packets) {

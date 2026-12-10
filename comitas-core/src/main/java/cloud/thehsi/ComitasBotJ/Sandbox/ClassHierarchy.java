@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Resolves the class hierarchy of plugin classes (read from the jar, without loading them)
- * and host classes (through reflection, without initializing them).
+ * and host and library classes (through reflection, without initializing them).
  */
 final class ClassHierarchy {
     private static final ClassLoader HOST_LOADER = ClassHierarchy.class.getClassLoader();
@@ -96,6 +96,21 @@ final class ClassHierarchy {
         return loader.ownsClass(internalName);
     }
 
+    /**
+     * @return True if the class comes from the plugin's (unsandboxed) libraries
+     */
+    boolean isLibrary(@NotNull String internalName) {
+        return loader.isLibraryClass(internalName);
+    }
+
+    /**
+     * Resolves a class, which isn't one of the plugin's own: a library class or a host class.
+     */
+    @Nullable
+    Class<?> resolve(@NotNull String internalName) {
+        return isLibrary(internalName) ? loader.libraryClass(internalName) : hostClass(internalName);
+    }
+
     @Nullable
     OwnClassInfo own(@NotNull String internalName) {
         return ownCache.computeIfAbsent(internalName, name -> {
@@ -105,19 +120,21 @@ final class ClassHierarchy {
             new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
                 @Override
                 public void visit(int version, int access, String n, String signature, String superName, String[] interfaces) {
+                    // Old plugins may extend API classes, which were renamed since, the compatibility layer renames them
                     info.access = access;
-                    info.superName = superName;
-                    info.interfaces = interfaces == null ? List.of() : List.of(interfaces);
+                    info.superName = superName == null ? null : loader.mapClassName(superName);
+                    info.interfaces = interfaces == null ? List.of()
+                            : Arrays.stream(interfaces).map(loader::mapClassName).toList();
                 }
 
                 @Override
-                public FieldVisitor visitField(int access, String n, String descriptor, String signature, Object value) {
+                public @Nullable FieldVisitor visitField(int access, String n, String descriptor, String signature, Object value) {
                     info.fields.add(n + ":" + descriptor);
                     return null;
                 }
 
                 @Override
-                public MethodVisitor visitMethod(int access, String n, String descriptor, String signature, String[] exceptions) {
+                public @Nullable MethodVisitor visitMethod(int access, String n, String descriptor, String signature, String[] exceptions) {
                     info.methods.add(n + descriptor);
                     return null;
                 }
@@ -126,13 +143,45 @@ final class ClassHierarchy {
         }).orElse(null);
     }
 
+    /**
+     * Used by the compatibility layer, e.g. to find calls through a subtype of a changed API class.
+     * Both names may be old (renamed since) API names.
+     *
+     * @return Whether {@code type} is a strict subtype of {@code supertype}
+     */
+    boolean isSubtypeOf(@NotNull String type, @NotNull String supertype) {
+        String target = loader.mapClassName(supertype);
+        Deque<String> queue = new ArrayDeque<>(List.of(loader.mapClassName(type)));
+        Set<String> seen = new HashSet<>();
+        boolean first = true;
+        while (!queue.isEmpty()) {
+            String current = queue.poll();
+            if (!seen.add(current)) continue;
+            if (!first && current.equals(target)) return true;
+            first = false;
+
+            if (isOwn(current)) {
+                OwnClassInfo info = own(current);
+                if (info == null) continue;
+                if (info.superName != null) queue.add(info.superName);
+                queue.addAll(info.interfaces);
+                continue;
+            }
+
+            Class<?> host = hostClass(current);
+            Class<?> superHost = hostClass(target);
+            if (host != null && superHost != null && host != superHost && superHost.isAssignableFrom(host)) return true;
+        }
+        return false;
+    }
+
     @Nullable
     String superName(@NotNull String internalName) {
         if (isOwn(internalName)) {
             OwnClassInfo info = own(internalName);
             return info == null ? null : info.superName;
         }
-        Class<?> host = hostClass(internalName);
+        Class<?> host = resolve(internalName);
         if (host == null || host.getSuperclass() == null) return null;
         return internalName(host.getSuperclass());
     }
@@ -142,7 +191,7 @@ final class ClassHierarchy {
             OwnClassInfo info = own(internalName);
             return info != null && (info.access & Opcodes.ACC_INTERFACE) != 0;
         }
-        Class<?> host = hostClass(internalName);
+        Class<?> host = resolve(internalName);
         return host != null && host.isInterface();
     }
 

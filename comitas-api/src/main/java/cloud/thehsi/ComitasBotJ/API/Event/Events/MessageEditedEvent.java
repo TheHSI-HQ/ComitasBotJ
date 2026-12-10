@@ -2,6 +2,8 @@ package cloud.thehsi.ComitasBotJ.API.Event.Events;
 
 import cloud.thehsi.ComitasBotJ.API.Discord.Channel.MessageChannel;
 import cloud.thehsi.ComitasBotJ.API.Discord.Guild.Guild;
+import cloud.thehsi.ComitasBotJ.API.Discord.Message.Cache.CachedMessage;
+import cloud.thehsi.ComitasBotJ.API.Discord.Message.Cache.MessageCache;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.Components.Component;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.Message;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.MessageData;
@@ -49,6 +51,14 @@ public interface MessageEditedEvent extends Event {
      */
     @NotNull
     Component getContent();
+
+    /**
+     * Get the message before this edit, from the {@link MessageCache}
+     *
+     * @return The previous version, null if the message cache is disabled or didn't see the message
+     */
+    @Nullable
+    CachedMessage getPreviousVersion();
 
     /**
      * Get the Message

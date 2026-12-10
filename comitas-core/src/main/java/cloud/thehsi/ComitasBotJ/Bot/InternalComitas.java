@@ -3,12 +3,15 @@ package cloud.thehsi.ComitasBotJ.Bot;
 import ch.qos.logback.classic.LoggerContext;
 import cloud.thehsi.ComitasBotJ.API.Bot.Bot;
 import cloud.thehsi.ComitasBotJ.API.Bot.InternalComitasImpl;
+import cloud.thehsi.ComitasBotJ.API.Bot.ServerSettings;
 import cloud.thehsi.ComitasBotJ.API.Bot.UtilityBackend;
 import cloud.thehsi.ComitasBotJ.API.Console.ConsoleCommandRegistry;
 import cloud.thehsi.ComitasBotJ.API.Discord.Commands.CommandRegistry;
+import cloud.thehsi.ComitasBotJ.API.Discord.Message.Cache.MessageCache;
 import cloud.thehsi.ComitasBotJ.API.Plugin.PluginManager;
 import cloud.thehsi.ComitasBotJ.API.Scheduler.Scheduler;
 import cloud.thehsi.ComitasBotJ.App.DebugLogging;
+import cloud.thehsi.ComitasBotJ.Configuration.RuntimeSettings;
 import cloud.thehsi.ComitasBotJ.Configuration.Secrets;
 import cloud.thehsi.ComitasBotJ.Console.ConsolePrompt;
 import cloud.thehsi.ComitasBotJ.Console.InternalConsoleCommandRegistry;
@@ -16,11 +19,14 @@ import cloud.thehsi.ComitasBotJ.Console.TuiAppender;
 import cloud.thehsi.ComitasBotJ.Discord.Commands.InternalCommandRegistry;
 import cloud.thehsi.ComitasBotJ.Discord.DiscordAPI;
 import cloud.thehsi.ComitasBotJ.Discord.InstanceLock;
+import cloud.thehsi.ComitasBotJ.Discord.Message.Cache.InternalMessageCache;
+import cloud.thehsi.ComitasBotJ.Discord.Voice.VoiceManager;
 import cloud.thehsi.ComitasBotJ.Event.EventManager;
 import cloud.thehsi.ComitasBotJ.Main;
 import cloud.thehsi.ComitasBotJ.Plugin.InternalPluginManager;
 import cloud.thehsi.ComitasBotJ.Plugin.PluginLoaderManager;
 import cloud.thehsi.ComitasBotJ.Sandbox.ConsolePermissionPrompter;
+import cloud.thehsi.ComitasBotJ.Sandbox.OutstandingRequests;
 import cloud.thehsi.ComitasBotJ.Scheduler.InternalScheduler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -60,21 +66,14 @@ public class InternalComitas implements InternalComitasImpl {
     final InternalPluginManager pluginManager;
     private @NotNull
     final InstanceLock instanceLock = new InstanceLock();
+    private @NotNull
+    final InternalServerSettings settings = new InternalServerSettings();
     private @Nullable InternalBot bot;
 
-    public InternalComitas(@NotNull InternalConsoleCommandRegistry consoleCommandRegistry, @NotNull ConsolePrompt consolePrompt) {
-        this.consoleCommandRegistry = consoleCommandRegistry;
-        this.consolePrompt = consolePrompt;
-        if (!Main.props().noCmd())
-            pluginLoaderManager.security().setPrompter(new ConsolePermissionPrompter(consolePrompt));
-        this.pluginManager = new InternalPluginManager(
-                pluginLoaderManager,
-                eventManager,
-                scheduler,
-                commandRegistry,
-                consoleCommandRegistry
-        );
-    }
+    /**
+     * The exit code, if {@code --non-interactive-prompts} stops the start, because requests wait for an answer.
+     */
+    public static final int EXIT_OUTSTANDING_REQUESTS = 2;
 
     @NotNull
     public static String minimalStartupAndFetchBotID() {
@@ -95,6 +94,28 @@ public class InternalComitas implements InternalComitasImpl {
         if (!Main.props().quiet()) logger.info(message, args);
     }
 
+    public InternalComitas(@NotNull InternalConsoleCommandRegistry consoleCommandRegistry, @NotNull ConsolePrompt consolePrompt) {
+        this.consoleCommandRegistry = consoleCommandRegistry;
+        this.consolePrompt = consolePrompt;
+        RuntimeSettings.setEventManager(eventManager);
+        if (!Main.props().noCmd())
+            pluginLoaderManager.security().setPrompter(new ConsolePermissionPrompter(consolePrompt));
+        if (Main.props().nonInteractivePrompts()) {
+            try {
+                pluginLoaderManager.security().setOutstandingRequests(OutstandingRequests.load(OutstandingRequests.DEFAULT_FILE));
+            } catch (IOException e) {
+                throw new RuntimeException("Couldn't read " + OutstandingRequests.DEFAULT_FILE.toAbsolutePath(), e);
+            }
+        }
+        this.pluginManager = new InternalPluginManager(
+                pluginLoaderManager,
+                eventManager,
+                scheduler,
+                commandRegistry,
+                consoleCommandRegistry
+        );
+    }
+
     @Override
     public void init() {
         DebugLogging.basic("Initializing Comitas API");
@@ -102,8 +123,24 @@ public class InternalComitas implements InternalComitasImpl {
         Runtime.getRuntime().addShutdownHook(new Thread(this::onShutdown));
 
         String token = Secrets.requireBotToken();
+        InternalMessageCache.get().applySettings();
         loadPlugins();
+        exitOnOutstandingRequests();
         connect(token);
+    }
+
+    /**
+     * {@code --non-interactive-prompts}: writes the requests, which wait for an answer, and exits if there are any.
+     */
+    private void exitOnOutstandingRequests() {
+        OutstandingRequests outstanding = pluginLoaderManager.security().outstandingRequests();
+        if (outstanding == null) return;
+
+        int count = outstanding.finishStartup();
+        if (count == 0) return;
+        logger.warn("{} plugin request(s) wait for an answer. Answer them in {} (or set ALLOW_ALL=Y at its end), "
+                + "then start ComitasBotJ again.", count, outstanding.file().toAbsolutePath());
+        System.exit(EXIT_OUTSTANDING_REQUESTS);
     }
 
     private void createLogsDirectory() {
@@ -185,6 +222,12 @@ public class InternalComitas implements InternalComitasImpl {
         DebugLogging.basic("Shutting down Event Listeners");
         eventManager.shutdown();
 
+        DebugLogging.basic("Closing voice connections");
+        VoiceManager.shutdown();
+
+        DebugLogging.basic("Closing the message cache");
+        InternalMessageCache.get().disable();
+
         instanceLock.release();
 
         DebugLogging.basic("Disconnecting from Discord");
@@ -230,6 +273,18 @@ public class InternalComitas implements InternalComitasImpl {
     public @NotNull Scheduler getScheduler() {
         DebugLogging.action();
         return scheduler;
+    }
+
+    @Override
+    public @NotNull ServerSettings getSettings() {
+        DebugLogging.action();
+        return settings;
+    }
+
+    @Override
+    public @NotNull MessageCache getMessageCache() {
+        DebugLogging.action();
+        return InternalMessageCache.get();
     }
 
     @Override

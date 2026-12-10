@@ -15,12 +15,13 @@ import cloud.thehsi.ComitasBotJ.API.Discord.User.Presence.OnlineStatus;
 import cloud.thehsi.ComitasBotJ.API.Discord.User.User;
 import cloud.thehsi.ComitasBotJ.App.DebugLogging;
 import cloud.thehsi.ComitasBotJ.Discord.BotPermissions;
+import cloud.thehsi.ComitasBotJ.Discord.Channel.ChannelTypeResolver;
 import cloud.thehsi.ComitasBotJ.Discord.Channel.InternalVoiceChannel;
 import cloud.thehsi.ComitasBotJ.Discord.Guild.InternalBan;
-import net.dv8tion.jda.api.entities.GuildVoiceState;
-import net.dv8tion.jda.api.entities.channel.middleman.AudioChannel;
 import cloud.thehsi.ComitasBotJ.Discord.Guild.InternalGuild;
 import cloud.thehsi.ComitasBotJ.Discord.Role.InternalRole;
+import net.dv8tion.jda.api.entities.GuildVoiceState;
+import net.dv8tion.jda.api.entities.channel.middleman.AudioChannel;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -93,7 +94,7 @@ public class InternalMember extends InternalUser implements Member {
     }
 
     @Override
-    public @NotNull String getLoggableName() {
+    public @NotNull String getConsoleLoggableName() {
         DebugLogging.action();
         Color color = Objects.requireNonNullElse(getPrimaryColor(), new Color(153, 170, 181));
 
@@ -237,7 +238,7 @@ public class InternalMember extends InternalUser implements Member {
     public @Nullable VoiceChannel getVoiceChannel() {
         DebugLogging.action();
         GuildVoiceState state = voiceState();
-        return state == null || state.getChannel() == null ? null : new InternalVoiceChannel(state.getChannel());
+        return state == null || state.getChannel() == null ? null : (VoiceChannel) ChannelTypeResolver.resolve(state.getChannel());
     }
 
     @Override

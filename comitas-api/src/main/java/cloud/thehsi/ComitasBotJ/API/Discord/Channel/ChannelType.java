@@ -28,7 +28,7 @@ public enum ChannelType {
     /**
      * The Category Chnnel Type
      */
-    CATEGORY(Channel.class),
+    CATEGORY(Category.class),
     /**
      * The News Chnnel Type
      */
@@ -36,7 +36,7 @@ public enum ChannelType {
     /**
      * The Stage Chnnel Type
      */
-    STAGE(VoiceChannel.class),
+    STAGE(StageChannel.class),
     /**
      * The Guild News Thread Chnnel Type
      */

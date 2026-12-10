@@ -1,21 +1,26 @@
 package cloud.thehsi.ComitasBotJ.Discord.Guild;
 
-import cloud.thehsi.ComitasBotJ.API.Discord.Channel.Channel;
-import cloud.thehsi.ComitasBotJ.API.Discord.Channel.GuildChannel;
+import cloud.thehsi.ComitasBotJ.API.Discord.Channel.*;
 import cloud.thehsi.ComitasBotJ.API.Discord.Guild.Ban;
 import cloud.thehsi.ComitasBotJ.API.Discord.Guild.Guild;
 import cloud.thehsi.ComitasBotJ.API.Discord.Guild.Invite;
+import cloud.thehsi.ComitasBotJ.API.Discord.Permission;
 import cloud.thehsi.ComitasBotJ.API.Discord.Role.Role;
 import cloud.thehsi.ComitasBotJ.API.Discord.User.Member;
 import cloud.thehsi.ComitasBotJ.API.Discord.User.User;
+import cloud.thehsi.ComitasBotJ.API.Discord.Voice.VoiceConnection;
 import cloud.thehsi.ComitasBotJ.App.DebugLogging;
-import cloud.thehsi.ComitasBotJ.Discord.Channel.ChannelTypeResolver;
+import cloud.thehsi.ComitasBotJ.Discord.Channel.*;
+import cloud.thehsi.ComitasBotJ.Discord.PermissionConversion;
 import cloud.thehsi.ComitasBotJ.Discord.Role.InternalRole;
 import cloud.thehsi.ComitasBotJ.Discord.User.InternalMember;
 import cloud.thehsi.ComitasBotJ.Discord.User.InternalUser;
+import cloud.thehsi.ComitasBotJ.Discord.Voice.VoiceManager;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.awt.*;
+import java.util.Collection;
 import java.util.List;
 
 public record InternalGuild(net.dv8tion.jda.api.entities.Guild guild) implements Guild {
@@ -221,5 +226,94 @@ public record InternalGuild(net.dv8tion.jda.api.entities.Guild guild) implements
     public boolean amIMember() {
         DebugLogging.action();
         return guild().isMember(guild().getJDA().getSelfUser());
+    }
+
+    @Override
+    public @NotNull Role getPublicRole() {
+        DebugLogging.action();
+        return new InternalRole(guild.getPublicRole());
+    }
+
+    @Override
+    public @NotNull List<Category> getCategories() {
+        DebugLogging.action();
+        return guild.getCategories().stream()
+                .map(category -> (Category) new InternalCategory(category))
+                .toList();
+    }
+
+    @Override
+    public @Nullable Category getCategoryById(long id) {
+        DebugLogging.action(id);
+        net.dv8tion.jda.api.entities.channel.concrete.Category category = guild.getCategoryById(id);
+        return category == null ? null : new InternalCategory(category);
+    }
+
+    @Override
+    public @NotNull Category createCategory(@NotNull String name) {
+        DebugLogging.action(name);
+        return new InternalCategory(guild.createCategory(name).complete());
+    }
+
+    @Override
+    public @NotNull TextChannel createTextChannel(@NotNull String name, @Nullable Category category) {
+        DebugLogging.action(name, category);
+        return new InternalTextChannel(guild.createTextChannel(name, parent(category)).complete());
+    }
+
+    @Override
+    public @NotNull VoiceChannel createVoiceChannel(@NotNull String name, @Nullable Category category) {
+        DebugLogging.action(name, category);
+        return new InternalVoiceChannel(guild.createVoiceChannel(name, parent(category)).complete());
+    }
+
+    @Override
+    public @NotNull StageChannel createStageChannel(@NotNull String name, @Nullable Category category) {
+        DebugLogging.action(name, category);
+        return new InternalStageChannel(guild.createStageChannel(name, parent(category)).complete());
+    }
+
+    @Override
+    public @NotNull NewsChannel createNewsChannel(@NotNull String name, @Nullable Category category) {
+        DebugLogging.action(name, category);
+        return new InternalNewsChannel(guild.createNewsChannel(name, parent(category)).complete());
+    }
+
+    @Override
+    public @NotNull ForumChannel createForumChannel(@NotNull String name, @Nullable Category category) {
+        DebugLogging.action(name, category);
+        return new InternalForumChannel(guild.createForumChannel(name, parent(category)).complete());
+    }
+
+    @Nullable
+    private net.dv8tion.jda.api.entities.channel.concrete.Category parent(@Nullable Category category) {
+        if (category == null) return null;
+        if (!(category instanceof InternalCategory internal))
+            throw new IllegalArgumentException("Category was not created by Comitas");
+        if (internal.category.getGuild().getIdLong() != guild.getIdLong())
+            throw new IllegalArgumentException("The category belongs to another guild");
+        return internal.category;
+    }
+
+    @Override
+    public @NotNull Role createRole(@NotNull String name) {
+        DebugLogging.action(name);
+        return new InternalRole(guild.createRole().setName(name).setPermissions(0L).complete());
+    }
+
+    @Override
+    public @NotNull Role createRole(@NotNull String name, @Nullable Color color, @NotNull Collection<Permission> permissions) {
+        DebugLogging.action(name, color, permissions);
+        return new InternalRole(guild.createRole()
+                .setName(name)
+                .setColor(color)
+                .setPermissions(PermissionConversion.toJda(permissions))
+                .complete());
+    }
+
+    @Override
+    public @Nullable VoiceConnection getVoiceConnection() {
+        DebugLogging.action();
+        return VoiceManager.get(guild);
     }
 }

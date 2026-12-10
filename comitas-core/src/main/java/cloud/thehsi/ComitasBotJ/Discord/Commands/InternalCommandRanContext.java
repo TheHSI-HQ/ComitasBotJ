@@ -7,6 +7,7 @@ import cloud.thehsi.ComitasBotJ.API.Discord.Interaction.InteractionAlreadyUsedEx
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.Components.Component;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.MessageData;
 import cloud.thehsi.ComitasBotJ.API.Discord.Message.MyMessage;
+import cloud.thehsi.ComitasBotJ.API.Discord.Modal.Modal;
 import cloud.thehsi.ComitasBotJ.API.Discord.User.Member;
 import cloud.thehsi.ComitasBotJ.App.DebugLogging;
 import cloud.thehsi.ComitasBotJ.Discord.Channel.InternalMessageChannel;
@@ -14,6 +15,7 @@ import cloud.thehsi.ComitasBotJ.Discord.Guild.InternalGuild;
 import cloud.thehsi.ComitasBotJ.Discord.InternalInteractionContext;
 import cloud.thehsi.ComitasBotJ.Discord.Message.InternalMyMessage;
 import cloud.thehsi.ComitasBotJ.Discord.Message.MessageDataParser;
+import cloud.thehsi.ComitasBotJ.Discord.Modal.ModalCallbackManager;
 import cloud.thehsi.ComitasBotJ.Discord.User.InternalMember;
 import cloud.thehsi.ComitasBotJ.Main;
 import net.dv8tion.jda.api.interactions.commands.SlashCommandInteraction;
@@ -28,6 +30,10 @@ public class InternalCommandRanContext extends InternalInteractionContext implem
     final @NotNull MessageChannel channel;
     @NotNull
     final String commandName;
+    @Nullable
+    final String subcommandName;
+    @Nullable
+    final String subcommandGroup;
     @NotNull
     final SlashCommandInteraction interaction;
     boolean used = false;
@@ -40,6 +46,8 @@ public class InternalCommandRanContext extends InternalInteractionContext implem
         this.channel = new InternalMessageChannel(interaction.getMessageChannel());
         this.guild = interaction.getGuild() == null ? null : new InternalGuild(interaction.getGuild());
         this.commandName = interaction.getName();
+        this.subcommandName = interaction.getSubcommandName();
+        this.subcommandGroup = interaction.getSubcommandGroup();
 
         this.interaction = interaction;
     }
@@ -58,6 +66,16 @@ public class InternalCommandRanContext extends InternalInteractionContext implem
             return;
         used = true;
         interaction.deferReply().complete();
+    }
+
+    @Override
+    public void replyModal(@NotNull Modal modal) throws InteractionAlreadyUsedException {
+        DebugLogging.action(modal);
+        if (used)
+            throw new InteractionAlreadyUsedException("A modal has to be the first reply to an interaction");
+        net.dv8tion.jda.api.modals.Modal jdaModal = ModalCallbackManager.register(modal);
+        used = true;
+        interaction.replyModal(jdaModal).complete();
     }
 
     @Override
@@ -80,6 +98,18 @@ public class InternalCommandRanContext extends InternalInteractionContext implem
     }
 
     @Override
+    public @Nullable String getSubcommandName() {
+        DebugLogging.action();
+        return subcommandName;
+    }
+
+    @Override
+    public @Nullable String getSubcommandGroup() {
+        DebugLogging.action();
+        return subcommandGroup;
+    }
+
+    @Override
     public @NotNull MyMessage reply(@NotNull Component message, boolean ephemeral) throws InteractionAlreadyUsedException {
         DebugLogging.action(message, ephemeral);
         return reply(message.asMessageData(), ephemeral);
@@ -91,7 +121,7 @@ public class InternalCommandRanContext extends InternalInteractionContext implem
         if (used) {
             // Follow up messages keep the ephemeral flag and work in channels the bot can't write to
             if (DebugLogging.isBasicEnabled())
-                logger.debug("[{}] This interaction has already been acknowledged or replied to, sending a follow up message", getCommandName());
+                logger.debug("[{}] This interaction has already been acknowledged or replied to, sending a follow up message", interaction.getFullCommandName());
             return MessageDataParser.send(messageData, data -> new InternalMyMessage(
                     this.interaction.getHook().sendMessage(data).setEphemeral(ephemeral).complete()
             ));

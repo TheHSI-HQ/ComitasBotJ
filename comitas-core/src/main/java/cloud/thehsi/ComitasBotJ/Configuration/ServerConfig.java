@@ -1,6 +1,7 @@
 package cloud.thehsi.ComitasBotJ.Configuration;
 
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,7 +10,9 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Map;
 import java.util.Properties;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -179,6 +182,16 @@ public class ServerConfig {
         final BooleanProperty pruneGuildCommands;
         public @NotNull
         final NumberProperty pluginDataQuotaMb;
+        public @NotNull
+        final BooleanProperty compatibilityLayer;
+        public @NotNull
+        final StringProperty botActivityType;
+        public @NotNull
+        final StringProperty botStatus;
+        public @NotNull
+        final BooleanProperty messageCache;
+        public @NotNull
+        final NumberProperty messageCacheRetentionDays;
         private @NotNull
         final ServerConfig cfg;
 
@@ -194,6 +207,43 @@ public class ServerConfig {
             this.pruneGuildCommands = makeProperty("prune-guild-commands", false);
             // Maximum size of each plugin data folder in MB, 0 disables the limit
             this.pluginDataQuotaMb = makeProperty("plugin-data-quota-mb", 0);
+            // Runs plugins built against older API versions through the compatibility layer
+            this.compatibilityLayer = makeProperty("compatibility-layer", true);
+            // watching, playing, listening, competing or custom, see BotPresence
+            this.botActivityType = makeProperty("bot-activity-type", "watching");
+            // online, idle or dnd, invisible would hide the bot from the instance lock
+            this.botStatus = makeProperty("bot-status", "online");
+            // Opt-in, stores messages in data/cache/messages.db, so edits and deletions carry the old content
+            this.messageCache = makeProperty("message-cache", false);
+            this.messageCacheRetentionDays = makeProperty("message-cache-retention-days", 7);
+        }
+
+        /**
+         * @param key A config key
+         * @return The raw value, or null if the key isn't set
+         */
+        @Nullable
+        public String getRaw(@NotNull String key) {
+            return cfg.properties.getProperty(key);
+        }
+
+        /**
+         * Sets a value without validating it, see {@link RuntimeSettings} for validated changes
+         */
+        public void setRaw(@NotNull String key, @NotNull String value) {
+            cfg.set(key, value);
+        }
+
+        /**
+         * @return All keys and their raw values
+         */
+        @NotNull
+        public Map<String, String> snapshot() {
+            Map<String, String> values = new TreeMap<>();
+            synchronized (cfg.properties) {
+                cfg.properties.stringPropertyNames().forEach(key -> values.put(key, cfg.properties.getProperty(key)));
+            }
+            return values;
         }
 
         public int count() {
