@@ -1480,10 +1480,10 @@ Dependencies only control the load order, your plugin still can't use the classe
 
 Plugins built against an older API version keep working in most cases: the server runs them in compatibility mode
 and warns about changes it can't emulate. To move your plugin to the newest API, run the OpenRewrite upgrade
-recipe published with every release (replace `0.0.18` with the version you upgrade to):
+recipe published with every release (replace `1.0.18` with the version you upgrade to):
 
 ```bash
-mvn org.openrewrite.maven:rewrite-maven-plugin:run -Drewrite.recipeArtifactCoordinates=cloud.thehsi.ComitasBotJ:comitas-compatibility:0.0.18 -Drewrite.activeRecipes=cloud.thehsi.ComitasBotJ.UpgradeToLatest
+mvn org.openrewrite.maven:rewrite-maven-plugin:run -Drewrite.recipeArtifactCoordinates=cloud.thehsi.ComitasBotJ:comitas-compatibility:1.0.18 -Drewrite.activeRecipes=cloud.thehsi.ComitasBotJ.UpgradeToLatest
 ```
 
 It renames changed API usages, updates the `comitas-api` dependency and leaves `TODO Comitas` comments where your

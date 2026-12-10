@@ -44,10 +44,10 @@ Every release publishes `cloud.thehsi.ComitasBotJ:comitas-compatibility` with Op
 * add a `/* TODO Comitas <version>: ... */` comment with migration instructions to calls, which need your attention,
   and mark changed constructors and fields with `/*~~>*/`.
 
-**Maven** (run in your plugin project, replace `0.0.18` with the version you upgrade to):
+**Maven** (run in your plugin project, replace `1.0.18` with the version you upgrade to):
 
 ```bash
-mvn org.openrewrite.maven:rewrite-maven-plugin:run -Drewrite.recipeArtifactCoordinates=cloud.thehsi.ComitasBotJ:comitas-compatibility:0.0.18 -Drewrite.activeRecipes=cloud.thehsi.ComitasBotJ.UpgradeToLatest
+mvn org.openrewrite.maven:rewrite-maven-plugin:run -Drewrite.recipeArtifactCoordinates=cloud.thehsi.ComitasBotJ:comitas-compatibility:1.0.18 -Drewrite.activeRecipes=cloud.thehsi.ComitasBotJ.UpgradeToLatest
 ```
 
 Use the `dryRun` goal instead of `run` to get a patch (`target/rewrite/rewrite.patch`) instead of changed files.
@@ -64,7 +64,7 @@ rewrite {
 }
 
 dependencies {
-    rewrite("cloud.thehsi.ComitasBotJ:comitas-compatibility:0.0.18")
+    rewrite("cloud.thehsi.ComitasBotJ:comitas-compatibility:1.0.18")
 }
 ```
 
@@ -132,7 +132,7 @@ Everything refers to the API **before** the change (the `from` version).
 | `ABSTRACT_METHOD_CHANGED` | Plugin classes implementing the old signature get a bridge method with the new one | Reported by the compiler |
 | `NOTE` | Warning, if the plugin uses it | `TODO` comment / marked |
 
-`ABSTRACT_METHOD_CHANGED` example (0.0.18): old plugins implement `execute(String[] args)`, they get a generated
+`ABSTRACT_METHOD_CHANGED` example (1.0.18): old plugins implement `execute(String[] args)`, they get a generated
 `execute(String[] args, String alias, ConsoleCommand command)`, which calls `execute(args)`:
 
 ```json
@@ -173,7 +173,7 @@ and gets fixed in the shim.
 The same check is available as a command (after a build with tests, which downloads the baseline jar):
 
 ```bash
-mvn -q -pl comitas-compatibility exec:java -Dexec.mainClass=cloud.thehsi.ComitasBotJ.Compatibility.Tools.ChangelogTool -Dexec.args="diff comitas-compatibility/target/baseline/comitas-api-baseline.jar comitas-api/target/classes 0.0.17 0.0.18"
+mvn -q -pl comitas-compatibility exec:java -Dexec.mainClass=cloud.thehsi.ComitasBotJ.Compatibility.Tools.ChangelogTool -Dexec.args="diff comitas-compatibility/target/baseline/comitas-api-baseline.jar comitas-api/target/classes 0.0.17 1.0.18"
 ```
 
 With `-Dexec.args="markdown"` it prints all changelogs as a Markdown table, e.g. for release notes.
@@ -185,7 +185,8 @@ as a `METHOD_REPLACED` with the same descriptor.
 ### Limitations
 
 * An abstract method, which plugins implement, can only change by adding or dropping parameters
-  (`ABSTRACT_METHOD_CHANGED`, e.g. `ConsoleCommandExecutor#execute` in 0.0.18), not by changing parameter or return types.
+  (`ABSTRACT_METHOD_CHANGED`, e.g. `ConsoleCommandExecutor#execute` in 1.0.18), not by changing parameter or return
+  types.
   Prefer `default` methods when adding methods to interfaces plugins implement.
 * Reflection and `Enum.valueOf` with old names aren't rewritten.
 * Writes to replaced fields can't be redirected.

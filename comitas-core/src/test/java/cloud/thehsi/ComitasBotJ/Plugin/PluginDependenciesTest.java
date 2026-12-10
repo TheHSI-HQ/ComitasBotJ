@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PluginDependenciesTest {
     private static PluginDependencies.Node<String> node(String name, String... dependencies) {
-        Plugin.PluginMetadata metadata = new Plugin.PluginMetadata(name, "1.0", name + ".jar", "0.0.18",
+        Plugin.PluginMetadata metadata = new Plugin.PluginMetadata(name, "1.0", name + ".jar", "1.0.18",
                 UUID.nameUUIDFromBytes(name.getBytes()), name);
         return new PluginDependencies.Node<>(name, metadata, Arrays.asList(dependencies));
     }
